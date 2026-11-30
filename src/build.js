@@ -113,6 +113,14 @@ export function buildApartment(scene, envTexture) {
     color: 0xdbe8e8, transparent: true, opacity: 0.12, roughness: 0.03, metalness: 0,
     ior: 1.52, side: THREE.DoubleSide, depthWrite: false,
   });
+  // 顶灯点光源不投影，墙体挡不住别屋的灯，玻璃近镜面会把它们映成一串高光点；
+  // 玻璃只保留 HDRI 环境反射，剔掉直射高光
+  glassMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      '#include <lights_fragment_end>\n\treflectedLight.directSpecular = vec3( 0.0 );'
+    );
+  };
   // 拉丝枪灰五金
   const metalMat = new THREE.MeshStandardMaterial({ color: 0x777b7b, roughness: 0.4, metalness: 0.88 });
   const lampMat = new THREE.MeshStandardMaterial({
@@ -159,6 +167,36 @@ export function buildApartment(scene, envTexture) {
 
   // ---------- 地面 ----------
 
+  // ---------- 吊顶覆盖范围 ----------
+  // 吊顶要铺满室内：房间矩形每条边延伸到相邻墙体的中心线，
+  // 相邻房间的吊顶便在墙顶中心线上严丝合缝对接，墙顶与吊顶之间不再有朝天缝。
+  const wallBands = wallsGeo.map((w) => {
+    const half = w.t / PX_PER_M / 2;
+    return w.o === 'v'
+      ? { o: 'v', c: mx(w.at), half, s: mz(w.from), e: mz(w.to) }
+      : { o: 'h', c: mz(w.at), half, s: mx(w.from), e: mx(w.to) };
+  });
+
+  function extendEdge(edge, dir, s1, s2, o) {
+    let out = edge;
+    for (const b of wallBands) {
+      if (b.o !== o) continue;
+      if (s2 <= b.s + 1e-4 || s1 >= b.e - 1e-4) continue;
+      if ((b.c - edge) * dir <= 1e-4) continue; // 墙中心线须在矩形外侧
+      if (Math.abs(edge - (b.c - dir * b.half)) > 0.06) continue; // 本侧墙面须贴边
+      if (Math.abs(b.c - edge) > Math.abs(out - edge)) out = b.c;
+    }
+    return out;
+  }
+
+  // 门槛 / 过门石矩形整块位于墙体覆盖带内，其吊顶由两侧房间延伸覆盖，
+  // 否则会与房间吊顶重叠、底面共面闪烁
+  const insideWallBand = (x1, x2, z1, z2) =>
+    wallBands.some((b) =>
+      b.o === 'v'
+        ? Math.abs((x1 + x2) / 2 - b.c) < b.half && z2 > b.s && z1 < b.e
+        : Math.abs((z1 + z2) / 2 - b.c) < b.half && x2 > b.s && x1 < b.e);
+
   for (const f of FLOORS) {
     const x1 = mx(f.x1);
     const x2 = mx(f.x2);
@@ -174,10 +212,17 @@ export function buildApartment(scene, envTexture) {
     mesh.userData.floorRect = { x1, z1, x2, z2 };
     floorMeshes.push(mesh);
 
+    // 门槛位置的吊顶由两侧房间延伸覆盖，这里跳过
+    if (insideWallBand(x1, x2, z1, z2)) continue;
+
     // 顶棚参与阴影，挡住直射阳光，室内只留窗洞光斑与灯光。
     // 底面与墙顶(WALL_H)严格齐平：若与墙顶重叠 1cm，吊顶侧面会与过梁/墙面共面，
     // 在墙顶交界处产生锯齿状 z-fighting 亮带
-    box(w, 0.1, d, ceilMat, (x1 + x2) / 2, WALL_H + 0.05, (z1 + z2) / 2);
+    const cx1 = extendEdge(x1, -1, z1, z2, 'v');
+    const cx2 = extendEdge(x2, 1, z1, z2, 'v');
+    const cz1 = extendEdge(z1, -1, x1, x2, 'h');
+    const cz2 = extendEdge(z2, 1, x1, x2, 'h');
+    box(cx2 - cx1, 0.1, cz2 - cz1, ceilMat, (cx1 + cx2) / 2, WALL_H + 0.05, (cz1 + cz2) / 2);
   }
 
   // ---------- 墙体 ----------
