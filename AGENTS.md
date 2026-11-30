@@ -21,7 +21,7 @@ npm run preview -- --port 5179 --strictPort
 ```
 
 访问地址必须带子路径：`http://localhost:5178/renovation/`（根路径会白屏）。
-`dist/` 已 gitignore，`main` 分支 push 后由 GitHub Actions 构建并 rsync 到服务器。
+`dist/` 已 gitignore，`glb` 分支 push 后由 GitHub Actions 构建并 rsync 到服务器。
 
 ## 目录职责
 
