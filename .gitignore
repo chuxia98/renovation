@@ -9,3 +9,6 @@ dist/
 crop_*.png
 walls_debug.png
 walls_raw.json
+
+# local AI rule shim (symlink -> AGENTS.md)
+.trae/rules/
