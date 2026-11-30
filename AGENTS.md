@@ -8,7 +8,7 @@ Unit 02 · Building 2 —— 按户型图 1:1 重建的三居室 Three.js 第一
 
 - 建筑外壳与全部家具均为运行时程序化生成，**不含任何 glTF/GLB 模型文件**（历史上 `public/models/` 下的模型已移除，勿恢复）。
 - 支持逐房间硬装（地板/墙面/砖规格/阳台围护/洗手台侧墙）、家具摆放、布局存档、中英双语。
-- 部署在 GitHub Pages 子路径 `https://chuxia98.github.io/renovation/`，因此 Vite `base` 为 `/renovation/`。
+- 部署在自有服务器同一域名的 `/renovation/` 子路径（GitHub Actions 构建后 rsync 到服务器），因此 Vite `base` 为 `/renovation/`。
 
 ## 常用命令
 
@@ -21,7 +21,7 @@ npm run preview -- --port 5179 --strictPort
 ```
 
 访问地址必须带子路径：`http://localhost:5178/renovation/`（根路径会白屏）。
-`dist/` 已 gitignore，由 `main` 分支 push 后的 GitHub Actions 构建发布。
+`dist/` 已 gitignore，`main` 分支 push 后由 GitHub Actions 构建并 rsync 到服务器。
 
 ## 目录职责
 
@@ -82,6 +82,7 @@ localStorage 键存在版本号，改动数据结构时要兼容旧存档（或�
 ### 渲染链路
 
 - 后处理为 `RenderPass → OutputPass → FXAA`；离屏 RT 显式开了 MSAA（`samples: 4`），renderer 的 `antialias` 只作用于默认帧缓冲，**不要因为“已有抗锯齿”删掉 FXAA 兜底**。
+- 色调映射固定 `ACESFilmicToneMapping` + `toneMappingExposure = 0.62`（`src/core/scene.js`）：ACES 的 S 形曲线平滑压高光、亮部轻微去饱和，窗外天空与灯罩不会过曝成纯白；换成 Neutral/AgX 等曲线或改曝光会整体改变明暗观感，需截图对比日夜各时段。
 - 阴影用 `VSMShadowMap`：吊顶底面与墙顶齐平，PCFSoft 在该交界处会产生规律锯齿状半影（bias / 分辨率都压不掉）；改回 PCF 前先复核该处。
 - **不要加回 GTAO**：吊顶底面与墙顶严格齐平的 90° 直角会被屏幕空间 AO 当成凹角，沿墙角压出 10cm 以上的柔化暗带（直射灯光也一并压暗），直角看起来像倒角；要接触阴影优先靠阴影贴图。
 - 日照由 `src/core/dayNight.js` 统一驱动（太阳位置/色温、天空与雾色、半球光、窗洞面光、顶灯亮度）；`daylightState(hour)` 是纯函数，改参数后跑 `npm run test` 并截图对比日夜各时段。
