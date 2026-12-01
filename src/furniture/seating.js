@@ -1,69 +1,88 @@
 import * as THREE from 'three';
-import { part, MAT, B, RB, CYL, clothBox, cushion, tube, framedArt } from './core.js';
+import { part, MAT, RB, CYL, clothBox, cushion, tube, framedArt } from './core.js';
 
 export function sofaStraight(w = 2.1, seats = 2) {
   const g = new THREE.Group();
-  const armW = 0.16;
-  const inner = w - armW * 2 - 0.06;
-  const cw = inner / seats;
-  for (const x of [-(w / 2 - 0.13), w / 2 - 0.13]) {
-    for (const z of [-0.34, 0.34]) part(g, CYL(0.025, 0.025, 0.12, 10), MAT.walnut, x, 0.06, z);
+  const armW = 0.17;
+  const legH = 0.11;
+  const inner = w - armW * 2;
+  const cw = (inner - 0.02 * (seats - 1)) / seats;
+
+  // 锥形木腿：座体整体离地 11cm，不再是贴地的一块软包墩
+  for (const x of [-(w / 2 - 0.12), w / 2 - 0.12]) {
+    for (const z of [-0.3, 0.3]) {
+      const leg = part(g, CYL(0.024, 0.017, legH, 10), MAT.walnut, x, legH / 2, z);
+      leg.rotation.z = x * 0.06;
+      leg.rotation.x = z * 0.06;
+    }
   }
-  part(g, RB(w, 0.22, 0.9, 0.04), MAT.fabricGray, 0, 0.23, 0);
-  part(g, RB(w, 0.52, 0.2, 0.06), MAT.fabricGray, 0, 0.6, -0.35);
+  // 座框：前沿比坐垫内收 2cm，坐垫悬出后下方自然出现一道暗缝
+  part(g, RB(w - 0.04, 0.15, 0.72, 0.02), MAT.fabricGray, 0, legH + 0.075, 0);
+  // 靠背板顶 0.74m
+  part(g, RB(w, 0.63, 0.15, 0.025), MAT.fabricGray, 0, 0.425, -0.365);
+  // 扶手顶 0.635m，明显低于靠背，顶垫单独做成圆角软包
+  for (const x of [-(w / 2 - armW / 2), w / 2 - armW / 2]) {
+    part(g, RB(armW, 0.44, 0.8, 0.03), MAT.fabricGray, x, 0.33, 0);
+    part(g, RB(armW + 0.02, 0.1, 0.82, 0.04), MAT.fabricGray, x, 0.585, 0);
+  }
+  // 坐垫：15cm 厚、之间留 2cm 缝，前沿略悬出座框
   for (let i = 0; i < seats; i++) {
-    const x = -inner / 2 + cw * (i + 0.5);
-    part(g, clothBox(cw - 0.02, 0.17, 0.7, 0.07, 0.005, i + 2), MAT.fabricBeige, x, 0.425, 0.04);
-    const bc = part(g, clothBox(cw - 0.04, 0.42, 0.17, 0.07, 0.004, i + 4), MAT.fabricBeige, x, 0.63, -0.23);
+    const x = -inner / 2 + cw / 2 + i * (cw + 0.02);
+    part(g, clothBox(cw, 0.15, 0.72, 0.055, 0.009, i + 2), MAT.fabricBeige, x, 0.365, 0.02);
+    // 靠背垫落在坐垫上、略高出靠背板，后仰 8°
+    const bc = part(g, clothBox(cw - 0.02, 0.34, 0.17, 0.06, 0.006, i + 4), MAT.fabricBeige, x, 0.61, -0.25);
     bc.rotation.x = -0.14;
   }
-  for (const x of [-(w / 2 - armW / 2), w / 2 - armW / 2]) {
-    part(g, RB(armW, 0.46, 0.88, 0.06), MAT.fabricGray, x, 0.38, 0);
-    part(g, CYL(armW / 2, armW / 2, 0.88, 16), MAT.fabricGray, x, 0.6, 0, Math.PI / 2, 0, 0);
-  }
-  cushion(g, 0.4, 0.36, 0.16, MAT.cushionSage, -w / 4, 0.69, -0.08, -0.3, 0.24, 0.14);
-  cushion(g, 0.4, 0.36, 0.16, MAT.cushionRust, w / 4, 0.68, -0.08, -0.34, -0.2, -0.1);
+  cushion(g, 0.38, 0.34, 0.15, MAT.cushionSage, -w / 4, 0.61, -0.09, -0.32, 0.2, 0.14);
+  cushion(g, 0.38, 0.34, 0.15, MAT.cushionRust, w / 4, 0.6, -0.09, -0.36, -0.18, -0.1);
   return g;
 }
 
 export function sofaCorner() {
   const g = new THREE.Group();
-  for (const x of [-1.2, -0.2, 1.2]) {
-    for (const z of [-0.8, -0.05]) part(g, CYL(0.025, 0.018, 0.14, 10), MAT.walnut, x, 0.07, z);
+  const legH = 0.11;
+  for (const x of [-1.23, -0.1, 1.23]) {
+    for (const z of [-0.79, -0.05]) {
+      const leg = part(g, CYL(0.026, 0.018, legH, 10), MAT.walnut, x, legH / 2, z);
+      leg.rotation.z = x * 0.05;
+      leg.rotation.x = z * 0.05;
+    }
   }
-  for (const x of [0.35, 1.2]) part(g, CYL(0.025, 0.018, 0.14, 10), MAT.walnut, x, 0.07, 0.8);
-
-  part(g, RB(2.6, 0.24, 0.9, 0.05), MAT.fabricGray, 0, 0.26, -0.4);
-  part(g, RB(1.0, 0.24, 0.8, 0.05), MAT.fabricGray, 0.8, 0.26, 0.45);
-  const back = part(g, RB(2.6, 0.55, 0.2, 0.07), MAT.fabricGray, 0, 0.63, -0.75);
-  back.rotation.x = -0.05;
-  part(g, RB(0.18, 0.5, 0.9, 0.07), MAT.fabricGray, -1.22, 0.44, -0.4);
-  part(g, CYL(0.09, 0.09, 0.9, 18), MAT.fabricGray, -1.22, 0.71, -0.4, Math.PI / 2, 0, 0);
-  part(g, RB(1.0, 0.38, 0.16, 0.06), MAT.fabricGray, 0.8, 0.35, 0.82);
-
-  for (const x of [-0.62, 0.58]) {
-    part(g, clothBox(1.14, 0.18, 0.72, 0.075, 0.006, x), MAT.fabricBeige, x, 0.445, -0.34);
-    const bc = part(g, clothBox(1.1, 0.42, 0.17, 0.075, 0.005, x + 1), MAT.fabricBeige, x, 0.67, -0.6);
-    bc.rotation.x = -0.16;
-    // 坐垫前缘的滚边
-    part(g, CYL(0.009, 0.009, 1.1, 8), MAT.fabricBeige, x, 0.385, 0.015, 0, 0, Math.PI / 2);
+  for (const x of [0.35, 1.23]) {
+    const leg = part(g, CYL(0.026, 0.018, legH, 10), MAT.walnut, x, legH / 2, 0.78);
+    leg.rotation.z = x * 0.04;
   }
-  part(g, clothBox(0.9, 0.18, 0.72, 0.075, 0.005, 3), MAT.fabricBeige, 0.8, 0.445, 0.45);
-  part(g, CYL(0.009, 0.009, 0.86, 8), MAT.fabricBeige, 0.8, 0.385, 0.805, 0, 0, Math.PI / 2);
-  cushion(g, 0.4, 0.36, 0.16, MAT.cushionSage, -0.85, 0.7, -0.47, -0.36, 0.25, 0.12);
-  cushion(g, 0.4, 0.36, 0.16, MAT.cushionRust, -0.2, 0.68, -0.47, -0.38, -0.2, -0.1);
-  cushion(g, 0.36, 0.32, 0.14, MAT.pillow, 0.78, 0.615, 0.62, 0.38, -0.3, 0.12);
-  // 搭在贵妃榻上的毛毯：多层折叠后垂过外侧和前端，避免整块硬板感
-  const blanket = part(g, clothBox(0.55, 0.032, 0.64, 0.018, 0.012, 7.2), MAT.throw, 1.02, 0.556, 0.42);
-  blanket.rotation.y = 0.06;
-  const fold = part(g, clothBox(0.48, 0.05, 0.2, 0.018, 0.008, 9.1), MAT.throw, 1.02, 0.586, 0.16);
-  fold.rotation.y = -0.05;
-  part(g, clothBox(0.034, 0.3, 0.62, 0.014, 0.006, 8.1), MAT.throw, 1.315, 0.4, 0.42);
-  const drape = part(g, clothBox(0.46, 0.2, 0.032, 0.014, 0.006, 8.6), MAT.throw, 1.04, 0.45, 0.775);
-  drape.rotation.y = 0.04;
+
+  // 主段 + 贵妃榻两段座框，前沿收进 2cm
+  part(g, RB(2.56, 0.15, 0.85, 0.02), MAT.fabricGray, 0, 0.185, -0.405);
+  part(g, RB(0.98, 0.15, 0.78, 0.02), MAT.fabricGray, 0.79, 0.185, 0.41);
+  // 靠背板顶 0.74m
+  part(g, RB(2.56, 0.63, 0.15, 0.025), MAT.fabricGray, 0, 0.425, -0.775);
+  // 左扶手：顶 0.635m，带独立圆角顶垫
+  part(g, RB(0.17, 0.44, 0.85, 0.03), MAT.fabricGray, -1.215, 0.33, -0.405);
+  part(g, RB(0.19, 0.1, 0.87, 0.04), MAT.fabricGray, -1.215, 0.585, -0.405);
+  // 贵妃榻尾端的低矮围边，比坐垫略低
+  part(g, RB(0.98, 0.3, 0.16, 0.05), MAT.fabricGray, 0.79, 0.26, 0.78);
+
+  // 主段坐垫（两块，中间留缝）
+  for (const x of [-0.57, 0.57]) {
+    part(g, clothBox(1.12, 0.15, 0.74, 0.055, 0.009, x * 10), MAT.fabricBeige, x, 0.365, -0.36);
+  }
+  // 贵妃榻坐垫
+  part(g, clothBox(0.96, 0.16, 0.78, 0.06, 0.01, 3), MAT.fabricBeige, 0.79, 0.37, 0.41);
+  // 靠背垫：右侧一块做到转角，填满 L 形
+  const bcL = part(g, clothBox(1.1, 0.34, 0.17, 0.06, 0.006, 1.2), MAT.fabricBeige, -0.57, 0.61, -0.615);
+  bcL.rotation.x = -0.14;
+  const bcR = part(g, clothBox(1.24, 0.34, 0.17, 0.06, 0.006, 2.4), MAT.fabricBeige, 0.665, 0.61, -0.615);
+  bcR.rotation.x = -0.14;
+
+  cushion(g, 0.4, 0.36, 0.16, MAT.cushionSage, -0.85, 0.62, -0.42, -0.36, 0.25, 0.12);
+  cushion(g, 0.4, 0.36, 0.16, MAT.cushionRust, -0.2, 0.61, -0.42, -0.38, -0.2, -0.1);
+  cushion(g, 0.36, 0.32, 0.14, MAT.pillow, 0.79, 0.61, -0.16, -0.34, -0.3, 0.12);
+
   // 沙发背后的挂画，填补大面积空墙
   const art = framedArt(1.18, 0.6, 1);
-  art.position.set(0, 1.56, -0.83);
+  art.position.set(0, 1.56, -0.86);
   g.add(art);
   return g;
 }

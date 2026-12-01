@@ -103,6 +103,16 @@
   border-color: rgba(224, 169, 109, 0.55);
 }
 
+.scheme-tools {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.scheme-tools button {
+  flex: 1;
+}
+
 .scheme-item {
   display: flex;
   align-items: center;
@@ -331,5 +341,98 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
+}
+
+/* ---------- 2D 全屋平面图 ---------- */
+
+#plan-view {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 40px 32px;
+  background: rgba(7, 9, 12, 0.74);
+  backdrop-filter: blur(10px);
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  max-width: min(1120px, 100%);
+  max-height: 100%;
+  padding: 16px 18px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(28, 31, 36, 0.96), rgba(14, 16, 19, 0.97));
+  box-shadow: 0 36px 90px rgba(0, 0, 0, 0.6);
+}
+
+.plan-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-bottom: 12px;
+}
+
+.plan-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.plan-sub {
+  margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+}
+
+.plan-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#plan-canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: 10px;
+  background: #15181c;
+  cursor: crosshair;
+}
+
+body.plan-open #hud,
+body.plan-open #settings,
+body.plan-open #mode,
+body.plan-open #minimap,
+body.plan-open #radar,
+body.plan-open #hint,
+body.plan-open #buildbar,
+body.plan-open #btn-pick,
+body.plan-open #build-fab {
+  pointer-events: none;
+  opacity: 0;
+}
+
+body.shot #overlay,
+body.shot #hud,
+body.shot #settings,
+body.shot #mode,
+body.shot #minimap,
+body.shot #radar,
+body.shot #hint,
+body.shot #buildbar,
+body.shot #btn-pick,
+body.shot #build-fab,
+body.shot #crosshair,
+body.shot #size-tag,
+body.shot #picker,
+body.shot #pick-tip,
+body.shot #toast {
+  visibility: hidden !important;
 }
 

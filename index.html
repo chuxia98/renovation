@@ -10,6 +10,7 @@
     <div id="app"></div>
 
     <div id="crosshair"></div>
+    <div id="size-tag" class="hidden"></div>
 
     <div id="hud">
       <div class="brand"><span class="brand-name" data-i18n="hud.brand">Unit 02 · Building 2</span><span class="brand-sub" data-i18n="hud.subtitle">3D Interior Walkthrough</span></div>
@@ -37,6 +38,10 @@
           <input id="env-toggle" class="switch" type="checkbox" />
         </div>
         <div class="settings-row">
+          <label for="vent-toggle" data-i18n="settings.vent">East vent louver</label>
+          <input id="vent-toggle" class="switch" type="checkbox" />
+        </div>
+        <div class="settings-row">
           <label for="daylight-range" data-i18n="settings.daylight">Time of day</label>
           <span id="daylight-time" class="settings-value">15:00</span>
         </div>
@@ -44,6 +49,18 @@
         <div class="settings-row">
           <label for="daylight-auto" data-i18n="settings.daylightAuto">Day–night cycle</label>
           <input id="daylight-auto" class="switch" type="checkbox" />
+        </div>
+        <div class="settings-row">
+          <label for="quality-select" data-i18n="settings.quality">Quality</label>
+          <select id="quality-select">
+            <option value="low" data-i18n="settings.quality.low">Smooth</option>
+            <option value="medium" data-i18n="settings.quality.medium">Balanced</option>
+            <option value="high" data-i18n="settings.quality.high">High</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <label for="btn-shot" data-i18n="settings.screenshot">Screenshot</label>
+          <button id="btn-shot" class="settings-action" type="button" data-i18n="settings.saveShot">Save PNG</button>
         </div>
         <div class="settings-credits" data-i18n-html="settings.credits">Apartment and furniture are modelled procedurally with three.js. PBR textures and the HDR environment are CC0 assets.</div>
       </div>
@@ -74,8 +91,8 @@
 
     <div id="mode" class="hidden" data-i18n="mode.walkthrough">Walkthrough</div>
 
-    <div id="minimap">
-      <div class="map-head" data-i18n="map.overview">OVERVIEW</div>
+    <div id="minimap" title="Floor plan (M)">
+      <div class="map-head"><span data-i18n="map.overview">OVERVIEW</span><span class="map-zoom" data-i18n="map.expand">EXPAND</span></div>
       <canvas id="minimap-canvas"></canvas>
     </div>
 
@@ -97,6 +114,8 @@
           <button id="btn-style" data-i18n="build.style">Style</button>
           <button id="btn-schemes" data-i18n="build.layouts">Layouts</button>
           <button id="btn-rotate" data-i18n="build.rotate">Rotate</button>
+          <button id="btn-undo" data-i18n="build.undo">Undo</button>
+          <button id="btn-redo" data-i18n="build.redo">Redo</button>
           <button id="btn-clear" data-i18n="build.clear">Clear</button>
           <button id="btn-exit" data-i18n="build.exit">Exit (G)</button>
         </div>
@@ -213,8 +232,26 @@
             <input id="scheme-name" type="text" maxlength="24" data-i18n-placeholder="scheme.namePlaceholder" placeholder="Layout name (optional)" />
             <button id="btn-save-scheme" data-i18n="scheme.save">Save Current</button>
           </div>
+          <div class="scheme-tools">
+            <button id="btn-export-scheme" type="button" data-i18n="scheme.export">Export JSON</button>
+            <button id="btn-import-scheme" type="button" data-i18n="scheme.import">Import JSON</button>
+            <input id="scheme-file" type="file" accept="application/json,.json" class="hidden" />
+          </div>
           <div id="scheme-list"></div>
         </div>
+      </div>
+    </div>
+
+    <div id="plan-view" class="hidden">
+      <div class="plan-card">
+        <div class="plan-head">
+          <div>
+            <div class="plan-title" data-i18n="plan.title">Floor Plan</div>
+            <div class="plan-sub" data-i18n="plan.sub">Click a room to teleport · M to close</div>
+          </div>
+          <button id="plan-close" class="pop-close" type="button" data-i18n-aria="pop.close" aria-label="Close">×</button>
+        </div>
+        <div class="plan-body"><canvas id="plan-canvas"></canvas></div>
       </div>
     </div>
 

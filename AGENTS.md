@@ -31,14 +31,16 @@ npm run preview -- --port 5179 --strictPort
 | `src/build.js` | 按 plan.js 建建筑外壳：墙体/窗洞/门/推拉门/踢脚线、碰撞盒、窗洞面光与日光 |
 | `src/core/scene.js` | renderer、scene、camera、PMREM HDRI 环境 |
 | `src/core/dayNight.js` | 日夜交替：太阳轨迹/色温、天空与雾色、顶灯与窗洞面光强度、时间滑块状态 |
-| `src/core/furnitureState.js` | 家具 placements、碰撞/地面校验、localStorage 布局存档 |
+| `src/core/quality.js` | 画质档位（像素比 / 阴影贴图 / VSM 模糊）与自动检测、持久化 |
+| `src/core/furnitureState.js` | 家具 placements、碰撞/地面校验、撤销重做、localStorage 布局存档 |
 | `src/textures.js` | 地板/墙面材质与贴图（canvas 程序化 + PBR） |
 | `src/style.js` | 硬装样式状态（逐房间地板/墙面、铺法、砖规格、阳台模式）与持久化 |
 | `src/pbr.js` | ambientCG PBR 贴图加载与去色归一化 |
 | `src/furniture/*` | 程序化家具：`catalog.js` 目录/变体，`seating|tables|bedroom|kitchenBath|decor.js` 各品类建模 |
 | `src/furniture.js` | 家具模块统一导出入口（供其他模块 import） |
 | `src/player.js` | 第一人称控制器（桌面指针锁定 + 触屏拖动/摇杆） |
-| `src/minimap.js` | 小地图与雷达 |
+| `src/minimap.js` | 小地图与雷达；`createPlanCanvas` 供 2D 平面图复用 |
+| `src/ui/planView.js` | 2D 全屋平面图：房间面积标注、家具轮廓、点击传送 |
 | `src/i18n.js` | 中英词典 `DICT`、`t()`、`applyStatic()`、`initLang()` |
 | `src/ui/*` | 各交互面板逻辑（家具模式、样式、方案、设置、拾取、触屏、toast） |
 | `src/styles/*.css` | 按界面区块拆分的样式，`src/style.css` 统一按顺序 `@import` |
@@ -78,6 +80,7 @@ localStorage 键存在版本号，改动数据结构时要兼容旧存档（或�
 - `hourse-layout-v1`（当前家具布局）
 - `hourse-layout-schemes-v1`（保存的布局方案）
 - `hourse-daylight-v1`（日光时刻与日夜循环开关）
+- `hourse-quality-v1`（画质档位：流畅 / 均衡 / 高画质）
 
 ### 渲染链路
 

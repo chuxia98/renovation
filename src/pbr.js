@@ -8,6 +8,8 @@ const FILES = {
   oak: ['oak-color.jpg', 'oak-normal.jpg', 'oak-rough.jpg'],
   walnut: ['walnut-color.jpg', 'walnut-normal.jpg', 'walnut-rough.jpg'],
   linen: ['linen-color.jpg', 'linen-normal.jpg', 'linen-rough.jpg'],
+  weave: ['weave-color.jpg', 'weave-normal.jpg', 'weave-rough.jpg'],
+  boucle: ['boucle-color.jpg', 'boucle-normal.jpg', 'boucle-rough.jpg'],
   marble: ['marble-color.jpg', 'marble-normal.jpg', 'marble-rough.jpg'],
   plaster: [null, 'plaster-normal.jpg', 'plaster-rough.jpg'],
 };
@@ -48,7 +50,7 @@ function neutralTexture(tex) {
   return out;
 }
 
-const NEUTRAL = new Set(['oak', 'walnut', 'linen']);
+const NEUTRAL = new Set(['oak', 'walnut', 'linen', 'weave', 'boucle']);
 
 export async function loadPbr() {
   const loader = new THREE.TextureLoader();

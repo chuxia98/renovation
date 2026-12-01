@@ -44,6 +44,7 @@
 
 .bar-actions button,
 .scheme-save button,
+.scheme-tools button,
 .scheme-item button {
   padding: 8px 14px;
   border: 1px solid var(--glass-border);
@@ -58,6 +59,7 @@
 
 .bar-actions button:hover,
 .scheme-save button:hover,
+.scheme-tools button:hover,
 .scheme-item button:hover {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(224, 169, 109, 0.4);
@@ -220,5 +222,39 @@
 
 #variant-delete:hover {
   background: rgba(255, 107, 107, 0.26);
+}
+
+#btn-undo:disabled,
+#btn-redo:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#btn-undo:disabled:hover,
+#btn-redo:disabled:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--glass-border);
+}
+
+#size-tag {
+  position: fixed;
+  z-index: 14;
+  padding: 4px 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: 7px;
+  background: rgba(14, 16, 20, 0.9);
+  color: var(--ink);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+#size-tag.bad {
+  border-color: rgba(255, 107, 107, 0.6);
+  color: #ff9b9b;
 }
 

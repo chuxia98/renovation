@@ -18,6 +18,7 @@ import {
 } from './bedroom.js';
 import { fridge, counter, toiletStandard, toiletSmart, toiletWall, washbasin, shower } from './kitchenBath.js';
 import { rug, floorLamp, plant } from './decor.js';
+import { contactShadow } from './core.js';
 
 const V = (id, w, d, build) => ({ id, w, d, build });
 const bedVariants = (w, l) => [
@@ -158,6 +159,10 @@ export function createFurniture(id, variantId) {
   const group = variant.build();
   group.userData.footprint = { w: variant.w, d: variant.d, flat: !!item.flat };
   group.userData.variant = variant.id;
+  if (!item.flat) {
+    const shadow = contactShadow(variant.w, variant.d);
+    if (shadow) group.add(shadow);
+  }
   return group;
 }
 
@@ -167,6 +172,10 @@ const GHOST_BAD = new THREE.MeshBasicMaterial({ color: 0xff6b6b, transparent: tr
 export function applyGhostMaterial(group, valid) {
   const mat = valid ? GHOST_OK : GHOST_BAD;
   group.traverse((child) => {
+    if (child.userData.isContactShadow) {
+      child.visible = false;
+      return;
+    }
     if (child.isMesh) {
       child.material = mat;
       child.castShadow = false;

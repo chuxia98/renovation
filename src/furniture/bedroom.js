@@ -1,106 +1,116 @@
 import * as THREE from 'three';
-import { part, MAT, B, RB, CYL, LATHE, BOOK_MATS, clothBox, cushion, framedArt } from './core.js';
+import { part, MAT, B, RB, CYL, LATHE, BOOK_MATS, clothBox, drapeCloth, cushion, framedArt } from './core.js';
 
 function bedding(g, width, length, top = 0.3) {
-  part(g, RB(width - 0.04, 0.18, length - 0.05, 0.05), MAT.mattress, 0, top + 0.09, 0.02);
-  part(g, RB(width + 0.015, 0.175, length - 0.03, 0.055), MAT.sheet, 0, top + 0.085, 0.02);
+  const mTop = top + 0.19;
+  // 床垫比床架窄一圈，床沿露出一道 4cm 的边框
+  part(g, RB(width - 0.07, 0.19, length - 0.07, 0.04), MAT.mattress, 0, top + 0.095, 0.02);
+  part(g, clothBox(width - 0.02, 0.03, length - 0.05, 0.014, 0.004, 0.5), MAT.sheet, 0, mTop + 0.004, 0.02);
 
-  // 被子从床头约 0.55m 处铺到床尾，比床垫略宽，三面自然垂下
-  const dLen = length * 0.72;
-  const dZ = length * 0.09;
-  const dBottom = top + 0.17;
-  const dTop = dBottom + 0.13;
-  part(g, clothBox(width + 0.06, 0.13, dLen, 0.055, 0.014, 0.4), MAT.duvet, 0, dBottom + 0.065, dZ);
+  // 被子：被面比床垫高 10cm，从床头约 0.4m 处铺到床尾，三面垂过床垫侧沿
+  const dLen = length * 0.68;
+  const dZ = length * 0.13;
+  const dTop = mTop + 0.1;
+  const dThick = 0.09;
+  part(g, clothBox(width + 0.03, dThick, dLen, 0.045, 0.015, 0.4), MAT.duvet, 0, dTop - dThick / 2, dZ);
+  // 垂边只垂到床垫中段，露出床垫与床架，三层高度分明
+  const flapH = 0.16;
   for (const s of [-1, 1]) {
-    part(g, clothBox(0.055, 0.34, dLen + 0.02, 0.022, 0.004, s + 1.3), MAT.duvet, s * (width / 2 + 0.025), dBottom + 0.13, dZ);
+    const flap = part(g, clothBox(0.035, flapH, dLen, 0.014, 0.008, s + 1.3), MAT.duvet, s * (width / 2 - 0.008), dTop - 0.015 - flapH / 2, dZ);
+    flap.rotation.z = s * 0.035;
   }
-  part(g, clothBox(width + 0.13, 0.34, 0.055, 0.022, 0.004, 2.2), MAT.duvet, 0, dBottom + 0.13, dZ + dLen / 2 + 0.005);
+  const footFlap = part(g, clothBox(width + 0.08, flapH, 0.035, 0.014, 0.008, 2.2), MAT.duvet, 0, dTop - 0.015 - flapH / 2, dZ + dLen / 2 - 0.008);
+  footFlap.rotation.x = -0.035;
 
-  // 床头翻折的床单：薄薄压在被沿上
-  const foldZ = dZ - dLen / 2 + 0.09;
-  part(g, clothBox(width + 0.07, 0.034, 0.3, 0.016, 0.003, 3.1), MAT.pillow, 0, dTop + 0.016, foldZ);
-  part(g, clothBox(width + 0.05, 0.022, 0.08, 0.009, 0.002, 3.5), MAT.pillow, 0, dTop + 0.032, foldZ + 0.17);
+  // 床头翻折的床单：薄薄压在被沿上，形成明确的层次
+  const foldZ = dZ - dLen / 2 + 0.1;
+  part(g, clothBox(width + 0.05, 0.035, 0.34, 0.016, 0.005, 3.1), MAT.pillow, 0, dTop + 0.012, foldZ);
+  part(g, clothBox(width + 0.03, 0.025, 0.1, 0.01, 0.004, 3.5), MAT.pillow, 0, dTop + 0.03, foldZ + 0.2);
 
-  // 床尾搭毯：薄层覆盖 + 边缘垂坠，避免厚重
-  const tz = dZ + dLen / 2 - 0.26;
-  part(g, clothBox(width + 0.09, 0.03, 0.48, 0.016, 0.008, 4.2), MAT.throw, 0, dTop + 0.022, tz);
-  part(g, clothBox(width + 0.02, 0.022, 0.17, 0.01, 0.004, 4.8), MAT.throw, 0, dTop + 0.04, tz + 0.145);
-  for (const s of [-1, 1]) {
-    part(g, clothBox(0.032, 0.29, 0.44, 0.012, 0.003, 5 + s), MAT.throw, s * (width / 2 + 0.05), dTop - 0.11, tz);
-  }
+  // 床尾搭毯：从被面翻过床尾自然下垂，下摆轻微起伏
+  part(g, drapeCloth(width * 0.74, 0.46, 0.26, 4.2), MAT.throw, 0, dTop + 0.022, dZ + dLen / 2 - 0.015);
 
   // 两只睡枕 + 两个装饰靠垫
-  const pw = (width - 0.26) / 2;
-  const pz = -length / 2 + 0.25;
+  const pw = (width - 0.24) / 2;
+  const pz = -length / 2 + 0.24;
   for (const s of [-1, 1]) {
-    cushion(g, pw - 0.06, 0.42, 0.21, MAT.pillow, s * (pw / 2 + 0.04), top + 0.37, pz + s * 0.015, -0.35, 0, s * 0.03);
+    cushion(g, pw - 0.05, 0.4, 0.21, MAT.pillow, s * (pw / 2 + 0.02), mTop + 0.17, pz + s * 0.01, -0.32, 0, s * 0.025);
   }
-  cushion(g, 0.44, 0.38, 0.17, MAT.cushionSage, -0.27, top + 0.36, pz + 0.19, -0.45, 0.12, 0.05);
-  cushion(g, 0.44, 0.38, 0.17, MAT.cushionRust, 0.27, top + 0.36, pz + 0.19, -0.47, -0.1, -0.04);
+  cushion(g, 0.42, 0.36, 0.16, MAT.cushionSage, -0.26, mTop + 0.15, pz + 0.2, -0.45, 0.12, 0.05);
+  cushion(g, 0.42, 0.36, 0.16, MAT.cushionRust, 0.26, mTop + 0.15, pz + 0.2, -0.47, -0.1, -0.04);
 }
 
 export function bedWood(width, length) {
   const g = new THREE.Group();
-  part(g, RB(width, 0.3, length, 0.03), MAT.walnut, 0, 0.15, 0);
-  for (const s of [-1, 1]) part(g, RB(0.05, 0.16, length - 0.08, 0.015), MAT.oak, s * (width / 2 - 0.01), 0.24, 0.02);
-  for (const x of [-width / 2 + 0.1, width / 2 - 0.1]) {
-    for (const z of [-length / 2 + 0.1, length / 2 - 0.1]) part(g, CYL(0.028, 0.02, 0.12, 10), MAT.walnut, x, 0.06, z);
+  // 锥形木腿 + 侧板：床架离地 12cm，侧面能看见床下阴影
+  for (const x of [-width / 2 + 0.12, width / 2 - 0.12]) {
+    for (const z of [-length / 2 + 0.12, length / 2 - 0.12]) {
+      part(g, CYL(0.03, 0.021, 0.12, 10), MAT.walnut, x, 0.06, z);
+    }
   }
+  part(g, RB(width, 0.22, length, 0.03), MAT.walnut, 0, 0.22, 0);
+  for (const s of [-1, 1]) part(g, RB(0.045, 0.08, length - 0.08, 0.012), MAT.oak, s * (width / 2 - 0.005), 0.3, 0.02);
   // 木条床头：立柱 + 上下横梁 + 竖向细条
-  const hz = -length / 2 - 0.035;
-  const hh = 1.02;
-  for (const s of [-1, 1]) part(g, RB(0.055, hh, 0.09, 0.015), MAT.walnut, s * (width / 2 - 0.03), hh / 2, hz);
-  part(g, RB(width, 0.075, 0.09, 0.02), MAT.walnut, 0, hh - 0.04, hz);
-  part(g, RB(width, 0.05, 0.09, 0.015), MAT.oak, 0, hh - 0.24, hz);
+  const hz = -length / 2 - 0.045;
+  for (const s of [-1, 1]) part(g, RB(0.06, 1.06, 0.09, 0.015), MAT.walnut, s * (width / 2 - 0.035), 0.53, hz);
+  part(g, RB(width, 0.09, 0.09, 0.02), MAT.walnut, 0, 0.985, hz);
+  part(g, RB(width, 0.05, 0.09, 0.015), MAT.oak, 0, 0.4, hz);
   const slats = 9;
   for (let i = 0; i < slats; i++) {
     const x = -width / 2 + 0.12 + (i * (width - 0.24)) / (slats - 1);
-    part(g, RB(0.032, 0.48, 0.04, 0.01), MAT.paleWood, x, 0.54, hz);
+    part(g, RB(0.032, 0.5, 0.035, 0.01), MAT.paleWood, x, 0.675, hz);
   }
   const aw = Math.min(1.15, width - 0.15);
   const art = framedArt(aw, aw * 0.5, 2);
   art.position.set(0, 1.55, hz + 0.03);
   g.add(art);
-  bedding(g, width, length);
+  bedding(g, width, length, 0.33);
   return g;
 }
 
 export function bedUpholstered(width, length) {
   const g = new THREE.Group();
-  part(g, B(width - 0.16, 0.08, length - 0.16), MAT.black, 0, 0.04, 0.02);
-  part(g, RB(width, 0.28, length, 0.035), MAT.fabricBeige, 0, 0.16, 0);
+  // 内收踢脚：床架离地 10cm，床下有一道深色阴影
+  part(g, B(width - 0.3, 0.1, length - 0.3), MAT.black, 0, 0.05, 0.02);
+  part(g, RB(width, 0.2, length, 0.03), MAT.fabricBeige, 0, 0.2, 0);
   // 通道软包床头
-  const hh = 1.05;
-  const hz = -length / 2 - 0.045;
+  const hh = 1.06;
+  const hz = -length / 2 - 0.05;
   const panels = Math.max(2, Math.round(width / 0.42));
   const panelW = (width + 0.02) / panels;
   for (let i = 0; i < panels; i++) {
     const x = -(width + 0.02) / 2 + panelW * (i + 0.5);
-    part(g, RB(panelW - 0.016, hh - 0.18, 0.1, 0.05), MAT.fabricBeige, x, hh / 2 + 0.08, hz);
+    part(g, RB(panelW - 0.014, 0.88, 0.13, 0.05), MAT.fabricBeige, x, 0.58, hz);
   }
-  part(g, RB(width + 0.06, 0.07, 0.12, 0.03), MAT.fabricBeige, 0, hh + 0.02, hz);
-  part(g, B(width + 0.02, 0.03, 0.02), MAT.walnut, 0, 0.3, hz + 0.055);
+  // 软包之间的竖向压条
+  for (let i = 1; i < panels; i++) {
+    const x = -(width + 0.02) / 2 + panelW * i;
+    part(g, CYL(0.007, 0.007, 0.86, 8), MAT.fabricBeige, x, 0.58, hz + 0.068);
+  }
+  // 顶部横向压顶，比软包略厚，形成一条清晰的收边
+  part(g, RB(width + 0.05, 0.08, 0.16, 0.03), MAT.fabricBeige, 0, 1.03, hz);
   const aw = Math.min(1.15, width - 0.15);
   const art = framedArt(aw, aw * 0.5, 0);
   art.position.set(0, 1.6, hz + 0.05);
   g.add(art);
-  bedding(g, width, length);
+  bedding(g, width, length, 0.3);
   return g;
 }
 
 export function bedFloating(width, length) {
   const g = new THREE.Group();
-  part(g, B(width - 0.36, 0.12, length - 0.36), MAT.black, 0, 0.06, 0.02);
-  part(g, RB(width, 0.22, length, 0.025), MAT.paleWood, 0, 0.24, 0);
-  part(g, RB(width - 0.08, 0.04, length - 0.08, 0.015), MAT.shadow, 0, 0.33, 0.01);
+  // 深藏的内收底座：床体看起来是悬空的
+  part(g, B(width - 0.5, 0.1, length - 0.5), MAT.black, 0, 0.05, 0.02);
+  part(g, RB(width, 0.22, length, 0.025), MAT.paleWood, 0, 0.21, 0);
+  part(g, RB(width - 0.08, 0.03, length - 0.08, 0.012), MAT.shadow, 0, 0.325, 0.01);
   const hz = -length / 2 - 0.035;
   part(g, RB(width + 0.04, 0.9, 0.08, 0.025), MAT.walnut, 0, 0.5, hz);
-  part(g, RB(width + 0.12, 0.045, 0.1, 0.02), MAT.oak, 0, 0.955, hz);
+  part(g, RB(width + 0.12, 0.045, 0.1, 0.02), MAT.oak, 0, 0.965, hz);
   const aw = Math.min(1.15, width - 0.15);
   const art = framedArt(aw, aw * 0.5, 1);
   art.position.set(0, 1.5, hz + 0.03);
   g.add(art);
-  bedding(g, width, length, 0.35);
+  bedding(g, width, length, 0.33);
   return g;
 }
 
@@ -151,52 +161,59 @@ export function nightstandOpen() {
   return g;
 }
 
-// 衣柜公共柜体：内收踢脚、奶油色柜身、木色角柱与顶部压线
+// 衣柜公共柜体：内收踢脚、奶油色柜身，顶部与柜门齐平不留出挑
 function wardrobeShell(g) {
-  part(g, B(1.5, 0.08, 0.48), MAT.shadow, 0, 0.04, -0.02);
-  part(g, RB(1.6, 1.98, 0.6, 0.015), MAT.cream, 0, 1.06, 0);
-  part(g, RB(1.64, 0.045, 0.62, 0.012), MAT.walnut, 0, 2.075, 0);
-  for (const s of [-1, 1]) {
-    part(g, RB(0.034, 1.98, 0.034, 0.008), MAT.oak, s * 0.783, 1.06, 0.283);
-    part(g, B(0.012, 1.88, 0.01), MAT.shadow, s * 0.79, 1.07, 0.297);
-  }
+  // 柜体离地 9cm，踢脚内收，落地处有一道清晰阴影
+  part(g, B(1.46, 0.09, 0.5), MAT.shadow, 0, 0.045, -0.03);
+  part(g, RB(1.6, 1.96, 0.6, 0.012), MAT.cream, 0, 1.07, 0);
+  // 柜门不做到顶，顶部留 7mm 暗缝
+  part(g, B(1.58, 0.008, 0.01), MAT.shadow, 0, 2.047, 0.302);
 }
 
 export function wardrobeFlat() {
   const g = new THREE.Group();
   wardrobeShell(g);
-  for (const x of [-0.395, 0.395]) {
-    // 门板基板 + 凸起的 Shaker 边框
-    part(g, RB(0.77, 1.94, 0.018, 0.006), MAT.paleWood, x, 1.08, 0.312);
-    const top = 1.08 + 0.97;
-    const bot = 1.08 - 0.97;
-    part(g, RB(0.77, 0.055, 0.012, 0.004), MAT.paleWood, x, top - 0.0275, 0.322);
-    part(g, RB(0.77, 0.055, 0.012, 0.004), MAT.paleWood, x, bot + 0.0275, 0.322);
-    part(g, RB(0.055, 1.94, 0.012, 0.004), MAT.paleWood, x - 0.3575, 1.08, 0.322);
-    part(g, RB(0.055, 1.94, 0.012, 0.004), MAT.paleWood, x + 0.3575, 1.08, 0.322);
-    // 长条金属拉手
-    part(g, CYL(0.01, 0.01, 0.34, 10), MAT.metal, x + (x < 0 ? 0.29 : -0.29), 1.28, 0.338);
-    for (const y of [1.13, 1.43]) {
-      part(g, CYL(0.007, 0.007, 0.03, 8), MAT.metal, x + (x < 0 ? 0.29 : -0.29), y, 0.328, Math.PI / 2);
+  // 门后整片深色背衬：门缝里透出的才是暗线，而不是奶油色柜体
+  part(g, B(1.585, 1.955, 0.006), MAT.shadow, 0, 1.0715, 0.297);
+  const doorW = 0.789;
+  for (const x of [-0.3975, 0.3975]) {
+    // 2cm 厚的门板，四周留 7mm 缝
+    part(g, RB(doorW, 1.943, 0.02, 0.005), MAT.paleWood, x, 1.0715, 0.31);
+    // 凸起的 Shaker 边框 + 中横框，让门板有真实的凹凸
+    part(g, RB(doorW, 0.05, 0.014, 0.004), MAT.paleWood, x, 2.018, 0.327);
+    part(g, RB(doorW, 0.05, 0.014, 0.004), MAT.paleWood, x, 0.125, 0.327);
+    part(g, RB(doorW, 0.042, 0.014, 0.004), MAT.paleWood, x, 1.0715, 0.327);
+    for (const s of [-1, 1]) {
+      part(g, RB(0.05, 1.943, 0.014, 0.004), MAT.paleWood, x + s * (doorW / 2 - 0.025), 1.0715, 0.327);
+    }
+    // 长条金属拉手，装在靠近中缝一侧，离门板 3cm
+    const hx = x + (x < 0 ? 0.3 : -0.3);
+    part(g, CYL(0.01, 0.01, 0.36, 10), MAT.metal, hx, 1.32, 0.352);
+    for (const y of [1.16, 1.48]) {
+      part(g, CYL(0.006, 0.006, 0.028, 8), MAT.metal, hx, y, 0.341, Math.PI / 2);
     }
   }
-  part(g, B(0.008, 1.94, 0.012), MAT.shadow, 0, 1.08, 0.324);
   return g;
 }
 
 export function wardrobeSlat() {
   const g = new THREE.Group();
   wardrobeShell(g);
-  // 深色背衬让板条之间出现真实缝隙
-  part(g, B(1.5, 1.9, 0.012), MAT.slatGap, 0, 1.08, 0.296);
-  part(g, RB(1.54, 0.05, 0.03, 0.008), MAT.paleWood, 0, 2.02, 0.315);
-  part(g, RB(1.54, 0.05, 0.03, 0.008), MAT.paleWood, 0, 0.14, 0.315);
-  for (let i = 0; i < 31; i++) {
-    part(g, RB(0.036, 1.86, 0.026, 0.008), MAT.paleWood, -0.744 + i * 0.0496, 1.08, 0.312);
-  }
-  for (const x of [-0.06, 0.06]) {
-    part(g, CYL(0.01, 0.01, 0.4, 10), MAT.metal, x, 1.22, 0.342);
-    for (const y of [1.06, 1.38]) part(g, CYL(0.007, 0.007, 0.03, 8), MAT.metal, x, y, 0.332, Math.PI / 2);
+  part(g, B(1.585, 1.955, 0.006), MAT.shadow, 0, 1.0715, 0.297);
+  const doorW = 0.789;
+  for (const x of [-0.3975, 0.3975]) {
+    // 每扇门是 2cm 厚门框，中间嵌竖向板条
+    part(g, RB(doorW, 1.943, 0.02, 0.005), MAT.paleWood, x, 1.0715, 0.31);
+    // 板条背衬，缝隙里是深色
+    part(g, B(doorW - 0.08, 1.82, 0.006), MAT.slatGap, x, 1.0715, 0.322);
+    for (let i = 0; i < 9; i++) {
+      part(g, RB(0.06, 1.8, 0.024, 0.009), MAT.paleWood, x - 0.324 + i * 0.081, 1.0715, 0.325);
+    }
+    part(g, RB(doorW, 0.06, 0.03, 0.008), MAT.paleWood, x, 2.01, 0.324);
+    part(g, RB(doorW, 0.06, 0.03, 0.008), MAT.paleWood, x, 0.13, 0.324);
+    const hx = x + (x < 0 ? 0.3 : -0.3);
+    part(g, CYL(0.01, 0.01, 0.36, 10), MAT.metal, hx, 1.32, 0.352);
+    for (const y of [1.16, 1.48]) part(g, CYL(0.006, 0.006, 0.028, 8), MAT.metal, hx, y, 0.341, Math.PI / 2);
   }
   return g;
 }
@@ -212,18 +229,19 @@ export function wardrobeGlass() {
     part(g, RB(0.34, 0.07, 0.4, 0.02), MAT.fabricBeige, x, 1.105, -0.02);
     part(g, RB(0.3, 0.2, 0.24, 0.03), MAT.duvetAccent, x + 0.25, 1.56, -0.03);
   }
-  // 玻璃门 + 窄金属框
-  for (const x of [-0.395, 0.395]) {
-    part(g, RB(0.77, 1.94, 0.012, 0.004), MAT.glass, x, 1.08, 0.305);
-    const top = 1.08 + 0.97;
-    const bot = 1.08 - 0.97;
-    part(g, RB(0.77, 0.045, 0.018, 0.004), MAT.paleWood, x, top - 0.0225, 0.312);
-    part(g, RB(0.77, 0.045, 0.018, 0.004), MAT.paleWood, x, bot + 0.0225, 0.312);
-    part(g, RB(0.045, 1.94, 0.018, 0.004), MAT.paleWood, x - 0.3625, 1.08, 0.312);
-    part(g, RB(0.045, 1.94, 0.018, 0.004), MAT.paleWood, x + 0.3625, 1.08, 0.312);
-    part(g, CYL(0.01, 0.01, 0.36, 10), MAT.metal, x + (x < 0 ? 0.29 : -0.29), 1.28, 0.328);
-    for (const y of [1.13, 1.43]) {
-      part(g, CYL(0.007, 0.007, 0.03, 8), MAT.metal, x + (x < 0 ? 0.29 : -0.29), y, 0.318, Math.PI / 2);
+  // 玻璃门 + 窄金属框，与板式门保持同一套 7mm 门缝
+  const doorW = 0.789;
+  for (const x of [-0.3975, 0.3975]) {
+    part(g, RB(doorW, 1.943, 0.012, 0.004), MAT.glass, x, 1.0715, 0.31);
+    part(g, RB(doorW, 0.05, 0.02, 0.004), MAT.paleWood, x, 2.018, 0.318);
+    part(g, RB(doorW, 0.05, 0.02, 0.004), MAT.paleWood, x, 0.125, 0.318);
+    for (const s of [-1, 1]) {
+      part(g, RB(0.05, 1.943, 0.02, 0.004), MAT.paleWood, x + s * (doorW / 2 - 0.025), 1.0715, 0.318);
+    }
+    const hx = x + (x < 0 ? 0.3 : -0.3);
+    part(g, CYL(0.01, 0.01, 0.36, 10), MAT.metal, hx, 1.32, 0.342);
+    for (const y of [1.16, 1.48]) {
+      part(g, CYL(0.006, 0.006, 0.028, 8), MAT.metal, hx, y, 0.331, Math.PI / 2);
     }
   }
   return g;

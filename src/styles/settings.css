@@ -115,6 +115,24 @@
   border-color: rgba(224, 169, 109, 0.55);
 }
 
+.settings-action {
+  margin-left: auto;
+  padding: 5px 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-action:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(224, 169, 109, 0.4);
+}
+
 .switch {
   position: relative;
   flex: none;

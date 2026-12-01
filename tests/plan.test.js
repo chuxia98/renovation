@@ -75,7 +75,7 @@ describe('墙体与门窗', () => {
         expect(o.to).toBeGreaterThan(o.from);
         expect(o.sill).toBeGreaterThanOrEqual(0);
         expect(o.top).toBeGreaterThan(o.sill);
-        expect(['window', 'door', 'slider']).toContain(o.kind);
+        expect(['window', 'door', 'slider', 'vent']).toContain(o.kind);
       }
     }
   });

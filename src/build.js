@@ -25,6 +25,13 @@ export function buildApartment(scene, envTexture) {
   const interactions = [];
   const daylightLights = [];
 
+  // 东墙排气道风口：设置里可开关，默认关闭，关闭时用同款墙板补实洞口
+  const ventGroup = new THREE.Group();
+  ventGroup.name = 'vent-louver';
+  ventGroup.visible = false;
+  root.add(ventGroup);
+  let ventInfill = null;
+
   // 房间矩形（米），用于判断墙体两侧归属
   const roomRects = FLOORS.map((f) => ({
     room: f.room,
@@ -324,6 +331,7 @@ export function buildApartment(scene, envTexture) {
       if (op.kind === 'window' && !op.bay) addWindow(o, w, op);
       if (op.kind === 'door') addDoor(o, w, op);
       if (op.kind === 'slider') addSlider(o, w, op);
+      if (op.kind === 'vent') addVent(o, w, op);
 
       cursor = Math.max(cursor, op.a1);
     }
@@ -403,6 +411,51 @@ export function buildApartment(scene, envTexture) {
       const m = root.children[i];
       if (m.isMesh) m.userData.surface = m.material === glassMat ? 'window-glass' : 'window-frame';
     }
+  }
+
+  // ---------- 排气道风口（百叶，不采光） ----------
+
+  function addVent(o, w, op) {
+    const c = o === 'v' ? mx(w.at) : mz(w.at);
+    const t = w.t / PX_PER_M;
+    const depth = t + 0.02;
+    const mid = (op.a0 + op.a1) / 2;
+    const span = op.a1 - op.a0;
+    const h = op.top - op.sill;
+    const yMid = (op.sill + op.top) / 2;
+
+    const bar = (ac, len, y, hh) => {
+      if (o === 'v') box(depth, hh, len, frameMat, c, y, ac, { parent: ventGroup });
+      else box(len, hh, depth, frameMat, ac, y, c, { parent: ventGroup });
+    };
+
+    // 外框
+    bar(mid, span, op.sill + 0.03, 0.06);
+    bar(mid, span, op.top - 0.03, 0.06);
+    bar(op.a0 + 0.035, 0.07, yMid, h);
+    bar(op.a1 - 0.035, 0.07, yMid, h);
+
+    // 横向百叶叶片
+    const n = Math.max(4, Math.round(h / 0.12));
+    for (let i = 1; i < n; i++) {
+      const y = op.sill + (h * i) / n;
+      if (o === 'v') box(depth * 0.8, 0.02, span - 0.08, metalMat, c, y, mid, { parent: ventGroup });
+      else box(span - 0.08, 0.02, depth * 0.8, metalMat, mid, y, c, { parent: ventGroup });
+    }
+
+    ventGroup.traverse((m) => {
+      if (m.isMesh) m.userData.surface = 'window-frame';
+    });
+
+    // 关闭态补板：与相邻墙段同材质、同墙样式，看起来是整面实墙
+    ventInfill = o === 'v'
+      ? box(t, h, span, wallMat, c, yMid, mid)
+      : box(span, h, t, wallMat, mid, yMid, c);
+    scaleWallUVs(ventInfill.geometry, o === 'v' ? t : span, h, o === 'v' ? span : t);
+    ventInfill.userData.wallSides = o === 'v'
+      ? { axis: 'v', plus: roomAt(c + ROOM_PROBE, mid), minus: roomAt(c - ROOM_PROBE, mid) }
+      : { axis: 'h', plus: roomAt(mid, c + ROOM_PROBE), minus: roomAt(mid, c - ROOM_PROBE) };
+    wallMeshes.push(ventInfill);
   }
 
   // ---------- 门 ----------
@@ -1074,5 +1127,11 @@ export function buildApartment(scene, envTexture) {
     root, colliders, floorMeshes, wallMeshes, interactions, balcony, balconyDoor, nicheWall, updateInteractions,
     glossyMaterials, daylightLights,
     lights: { ambient, hemi, sun, sky, ceilingLights, lampMat, ceilMat },
+    vent: {
+      set(on) {
+        ventGroup.visible = on;
+        if (ventInfill) ventInfill.visible = !on;
+      },
+    },
   };
 }

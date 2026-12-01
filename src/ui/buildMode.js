@@ -5,6 +5,7 @@ import {
 } from '../furniture.js';
 import {
   furnitureGroup, placements, checkPlacement, addFurniture, saveLayout,
+  recordHistory, undoLayout, redoLayout, canUndo, canRedo,
 } from '../core/furnitureState.js';
 import { scene, camera } from '../core/scene.js';
 import { toast } from './toast.js';
@@ -21,6 +22,9 @@ const variantDeleteEl = document.getElementById('variant-delete');
 const modeEl = document.getElementById('mode');
 const schemePanel = document.getElementById('scheme-panel');
 const stylePanel = document.getElementById('style-panel');
+const sizeTagEl = document.getElementById('size-tag');
+const undoBtn = document.getElementById('btn-undo');
+const redoBtn = document.getElementById('btn-redo');
 
 let controlsRef = null;
 let ctxRef = null;
@@ -33,8 +37,11 @@ let ghostVariant = null;
 let ghostRot = 0;
 let ghostValid = false;
 let editing = null;
+let drag = null;
 const pointer = new THREE.Vector2(0, -0.35);
 const raycaster = new THREE.Raycaster();
+const dragPoint = new THREE.Vector3();
+const ndc = new THREE.Vector2();
 
 // 选中指示环：点选家具时贴地显示，标明选中/删除目标
 const selectRing = new THREE.Mesh(
@@ -55,6 +62,49 @@ function showSelectRing(group) {
 
 function hideSelectRing() {
   selectRing.visible = false;
+}
+
+export function syncHistoryButtons() {
+  if (undoBtn) undoBtn.disabled = !canUndo();
+  if (redoBtn) redoBtn.disabled = !canRedo();
+}
+
+// 选中/预览家具上方实时显示宽 × 深与角度
+export function updateBuildOverlay() {
+  if (!sizeTagEl) return;
+  const target = editing
+    ? { group: editing.group, type: editing.t, variant: editing.v, rot: editing.r, valid: true }
+    : (buildMode && ghost && ghost.visible && !editing)
+      ? { group: ghost, type: ghostType, variant: ghostVariant, rot: ghostRot, valid: ghostValid }
+      : null;
+  if (!target || !target.group) {
+    sizeTagEl.classList.add('hidden');
+    return;
+  }
+  const variant = furnitureVariant(target.type, target.variant);
+  if (!variant) {
+    sizeTagEl.classList.add('hidden');
+    return;
+  }
+  const box = new THREE.Box3().setFromObject(target.group);
+  if (box.isEmpty()) {
+    sizeTagEl.classList.add('hidden');
+    return;
+  }
+  const p = box.getCenter(new THREE.Vector3());
+  p.y = box.max.y + 0.14;
+  p.project(camera);
+  if (p.z > 1 || p.z < -1) {
+    sizeTagEl.classList.add('hidden');
+    return;
+  }
+  const x = Math.max(64, Math.min(window.innerWidth - 64, (p.x * 0.5 + 0.5) * window.innerWidth));
+  const y = Math.max(46, Math.min(window.innerHeight - 16, (-p.y * 0.5 + 0.5) * window.innerHeight));
+  sizeTagEl.textContent = `${itemName(target.type)} · ${variant.w.toFixed(2)} × ${variant.d.toFixed(2)} m · ${Math.round(target.rot)}°`;
+  sizeTagEl.classList.toggle('bad', !target.valid);
+  sizeTagEl.classList.remove('hidden');
+  sizeTagEl.style.left = `${x}px`;
+  sizeTagEl.style.top = `${y}px`;
 }
 
 export function itemName(id) {
@@ -127,6 +177,8 @@ function chooseVariant(variantId) {
   const variant = furnitureVariant(target, variantId);
   if (!variant) return;
   if (editing) {
+    if (editing.v === variant.id) return;
+    recordHistory();
     const group = createFurniture(editing.t, variant.id);
     group.position.copy(editing.group.position);
     group.rotation.copy(editing.group.rotation);
@@ -137,6 +189,7 @@ function chooseVariant(variantId) {
     showSelectRing(group);
     saveLayout();
     renderVariantBar();
+    syncHistoryButtons();
     return;
   }
   ghostVariant = variant.id;
@@ -232,6 +285,7 @@ export function enterBuild() {
   modeEl.classList.add('build');
   ctxRef.updateModeLabel();
   renderVariantBar();
+  syncHistoryButtons();
   if (ghostType) {
     if (!ghost) rebuildGhost();
     pointer.set(0, -0.35);
@@ -254,6 +308,8 @@ export function exitBuild() {
   modeEl.classList.remove('build');
   ctxRef.updateModeLabel();
   renderVariantBar();
+  drag = null;
+  sizeTagEl?.classList.add('hidden');
   if (ghost) {
     scene.remove(ghost);
     ghost = null;
@@ -279,6 +335,7 @@ function placeGhost() {
   const z = +ghost.position.z.toFixed(3);
   const r = Math.round(ghostRot);
   addFurniture(ghostType, x, z, r, true, ghostVariant);
+  syncHistoryButtons();
   toast(t('toast.placed', { name: itemName(ghostType), n: placements.length }));
   updateGhost();
   // 触屏没有悬停指针，放置后隐藏预览，避免盖住刚放下的家具
@@ -288,6 +345,8 @@ function placeGhost() {
 function removePlacement(entry) {
   const idx = placements.indexOf(entry);
   if (idx < 0) return;
+  recordHistory();
+  if (drag?.entry === entry) drag = null;
   placements.splice(idx, 1);
   furnitureGroup.remove(entry.group);
   if (editing === entry) {
@@ -296,6 +355,7 @@ function removePlacement(entry) {
     renderVariantBar();
   }
   saveLayout();
+  syncHistoryButtons();
   toast(t('toast.removed', { name: itemName(entry.t) }));
 }
 
@@ -310,8 +370,93 @@ export function deleteTarget() {
 }
 
 export function rotateGhost() {
+  if (editing) {
+    const next = (Math.round(editing.r) + 15) % 360;
+    if (!checkPlacement(editing.t, editing.x, editing.z, next, editing.v, editing)) {
+      toast(t('toast.noFit'), true);
+      return;
+    }
+    recordHistory();
+    editing.r = next;
+    editing.group.rotation.y = THREE.MathUtils.degToRad(next);
+    showSelectRing(editing.group);
+    saveLayout();
+    syncHistoryButtons();
+    return;
+  }
   ghostRot = (ghostRot + 15) % 360;
   updateGhost();
+}
+
+// 拖动已摆放家具：按下时接管指针，移动时以 5cm 网格吸附并做碰撞校验
+export function beginDrag(clientX, clientY) {
+  if (!buildMode || touchMode) return false;
+  const hit = placementUnderPointer(clientX, clientY);
+  if (!hit) return false;
+  controlsRef.cancelDrag();
+  openVariantEditor(hit);
+  ndc.set(
+    (clientX / window.innerWidth) * 2 - 1,
+    -(clientY / window.innerHeight) * 2 + 1,
+  );
+  raycaster.setFromCamera(ndc, camera);
+  const grabbed = raycaster.intersectObject(hit.group, true)[0]?.point;
+  const planeY = grabbed ? Math.min(1.6, Math.max(0.05, grabbed.y)) : 0.4;
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
+  const p = raycaster.ray.intersectPlane(plane, dragPoint);
+  drag = {
+    entry: hit,
+    plane,
+    offsetX: p ? hit.x - p.x : 0,
+    offsetZ: p ? hit.z - p.z : 0,
+    moved: false,
+    recorded: false,
+  };
+  return true;
+}
+
+export function endDrag() {
+  if (!drag) return false;
+  const d = drag;
+  drag = null;
+  if (!d.moved) return false;
+  saveLayout();
+  syncHistoryButtons();
+  toast(t('toast.moved', { name: itemName(d.entry.t) }));
+  return true;
+}
+
+export function undoEdit() {
+  if (!undoLayout()) {
+    toast(t('toast.nothingToUndo'));
+    return;
+  }
+  refreshAfterHistory();
+  toast(t('toast.undone'));
+}
+
+export function redoEdit() {
+  if (!redoLayout()) {
+    toast(t('toast.nothingToRedo'));
+    return;
+  }
+  refreshAfterHistory();
+  toast(t('toast.redone'));
+}
+
+function refreshAfterHistory() {
+  drag = null;
+  editing = null;
+  hideSelectRing();
+  renderVariantBar();
+  if (buildMode && ghostType) {
+    rebuildGhost();
+    updateGhost();
+  } else if (ghost) {
+    scene.remove(ghost);
+    ghost = null;
+  }
+  syncHistoryButtons();
 }
 
 export function escapeBuild() {
@@ -337,8 +482,34 @@ export function handleTap(clientX, clientY) {
   else placeGhost();
 }
 
+function dragMove(clientX, clientY) {
+  ndc.set(
+    (clientX / window.innerWidth) * 2 - 1,
+    -(clientY / window.innerHeight) * 2 + 1,
+  );
+  raycaster.setFromCamera(ndc, camera);
+  if (!raycaster.ray.intersectPlane(drag.plane, dragPoint)) return;
+  const x = Math.round((dragPoint.x + drag.offsetX) / 0.05) * 0.05;
+  const z = Math.round((dragPoint.z + drag.offsetZ) / 0.05) * 0.05;
+  if (x === drag.entry.x && z === drag.entry.z) return;
+  if (!checkPlacement(drag.entry.t, x, z, drag.entry.r, drag.entry.v, drag.entry)) return;
+  if (!drag.recorded) {
+    recordHistory();
+    drag.recorded = true;
+  }
+  drag.entry.x = +x.toFixed(3);
+  drag.entry.z = +z.toFixed(3);
+  drag.entry.group.position.set(drag.entry.x, 0, drag.entry.z);
+  drag.moved = true;
+  showSelectRing(drag.entry.group);
+}
+
 export function pointerMove(e) {
   if (!buildMode || e.pointerType !== 'mouse') return;
+  if (drag) {
+    dragMove(e.clientX, e.clientY);
+    return;
+  }
   pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   updateGhost();
 }
@@ -364,4 +535,7 @@ export function initBuildMode({ controls, ctx, isTouch, floorMeshes }) {
   variantDeleteEl.addEventListener('click', () => {
     if (editing) removePlacement(editing);
   });
+  undoBtn?.addEventListener('click', undoEdit);
+  redoBtn?.addEventListener('click', redoEdit);
+  syncHistoryButtons();
 }

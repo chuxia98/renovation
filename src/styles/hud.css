@@ -10,16 +10,28 @@
   background: var(--glass);
   backdrop-filter: blur(12px);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   user-select: none;
   z-index: 6;
 }
 
+#minimap:hover {
+  border-color: rgba(224, 169, 109, 0.4);
+}
+
 .map-head {
-  margin: 0 0 6px 2px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 2px 6px;
   font-size: 9px;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.22em;
   color: var(--ink-dim);
+}
+
+.map-zoom {
+  color: var(--accent);
 }
 
 #minimap canvas {

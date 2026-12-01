@@ -103,6 +103,20 @@ export class PlayerControls {
     if (document.pointerLockElement === this.dom) document.exitPointerLock();
   }
 
+  // 家具拖动时接管指针，避免同时转动视角
+  cancelDrag() {
+    this.dragging = false;
+    this.dragId = null;
+  }
+
+  teleport(x, z) {
+    this.pos.x = x;
+    this.pos.z = z;
+    this.velX = 0;
+    this.velZ = 0;
+    this.camera.position.set(x, EYE, z);
+  }
+
   // 虚拟摇杆：x 为右向，y 为前向，范围 -1..1
   setTouchInput(x, y) {
     this.touchX = x;

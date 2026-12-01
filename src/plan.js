@@ -52,9 +52,11 @@ export const WALLS = [
     openings: [],
   },
   {
-    // 客餐厅东外墙（实墙）
+    // 客餐厅东外墙：餐厅段为排气道风口（百叶，不采光）
     o: 'v', at: 2034, from: 688, to: 2157, t: 37,
-    openings: [],
+    openings: [
+      { from: 1315, to: 1530, sill: 0.9, top: 2.4, kind: 'vent' },
+    ],
   },
   {
     // 厨房北外墙

@@ -22,10 +22,15 @@ import { initStylePanel, renderStyleControls, renderRoomOptions } from './ui/sty
 import { initSettings, renderLangSelect } from './ui/settings.js';
 import { initTouchControls } from './ui/touchControls.js';
 import { initPicker, isPicking, pickAt, exitPicker, togglePicker } from './ui/picker.js';
+import { createQuality } from './core/quality.js';
+import {
+  initPlanView, togglePlan, closePlan, isPlanOpen, drawPlan, refreshPlan,
+} from './ui/planView.js';
 import {
   initBuildMode, isActive, toggleBuild, enterBuild, exitBuild, escapeBuild,
   rotateGhost, deleteTarget, removeUnderPointer, handleTap, pointerMove,
-  renderVariantBar, renderCatalogLabels,
+  renderVariantBar, renderCatalogLabels, updateBuildOverlay, beginDrag, endDrag,
+  undoEdit, redoEdit, syncHistoryButtons,
 } from './ui/buildMode.js';
 
 const isTouch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -35,7 +40,7 @@ applyFurnitureTextures();
 
 const {
   colliders, floorMeshes, wallMeshes, interactions, balcony, balconyDoor, nicheWall, updateInteractions,
-  glossyMaterials, daylightLights, lights,
+  glossyMaterials, daylightLights, lights, vent,
 } = buildApartment(scene, envTexture);
 applyGlossyEnv(envTexture);
 bindApartment({ floorMeshes, wallMeshes, balcony, balconyDoor, nicheWall });
@@ -73,6 +78,12 @@ function updateFxaaResolution() {
 }
 updateFxaaResolution();
 composer.addPass(fxaaPass);
+
+// ---------- 画质档位 ----------
+
+const quality = createQuality({
+  renderer, composer, sun: lights.sun, updateFxaaResolution,
+});
 
 // ---------- 第一人称控制 ----------
 
@@ -125,12 +136,47 @@ renderer.domElement.addEventListener('wheel', (e) => {
 
 // ---------- 面板 / 设置 / 家具模式 ----------
 
+// 高清截图：先隐藏 HUD，再在同一帧内渲染并读取画布，避免读到已清空的 WebGL 缓冲
+function saveScreenshot() {
+  if (body.classList.contains('shot')) return;
+  body.classList.add('shot');
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const prevRatio = renderer.getPixelRatio();
+    const shotRatio = Math.max(prevRatio, Math.min(window.devicePixelRatio || 1, 2));
+    try {
+      if (shotRatio !== prevRatio) {
+        renderer.setPixelRatio(shotRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+        updateFxaaResolution();
+      }
+      composer.render();
+      const url = renderer.domElement.toDataURL('image/png');
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hourse-${stamp}.png`;
+      a.click();
+      toast(t('toast.screenshotSaved'));
+    } finally {
+      if (shotRatio !== prevRatio) {
+        renderer.setPixelRatio(prevRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+        updateFxaaResolution();
+      }
+      body.classList.remove('shot');
+    }
+  }));
+}
+
 initSchemes();
 initStylePanel();
-initSettings({ daylightLights, glossyMaterials, dayNight });
+initSettings({ daylightLights, glossyMaterials, dayNight, quality, vent, onScreenshot: saveScreenshot });
 initBuildMode({ controls, ctx, isTouch, floorMeshes });
 initPicker({ controls, onEnter: () => { if (isActive()) exitBuild(); } });
 initTouchControls({ controls, isTouch, enterBuild, rotateGhost, ctx });
+initPlanView({ controls });
 
 // ---------- 语言切换 ----------
 
@@ -154,6 +200,7 @@ function renderLocalizedUI() {
   renderStyleControls();
   renderVariantBar();
   updateModeLabel();
+  refreshPlan();
 }
 
 onLangChange(renderLocalizedUI);
@@ -195,6 +242,7 @@ document.getElementById('btn-clear').addEventListener('click', () => {
     return;
   }
   clearFurniture();
+  syncHistoryButtons();
   toast(t('toast.cleared'));
 });
 
@@ -225,6 +273,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || tapStart) return;
   tapStart = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), moved: false };
   pressHandled = false;
+  if (isActive() && !isPicking() && !isTouch && beginDrag(e.clientX, e.clientY)) return;
   if (!isActive() || !isTouch) return;
   const press = tapStart;
   pressTimer = setTimeout(() => {
@@ -235,6 +284,11 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
+  if (endDrag()) {
+    tapStart = null;
+    cancelPress();
+    return;
+  }
   if (!tapStart || e.pointerId !== tapStart.id) return;
   const tap = tapStart;
   tapStart = null;
@@ -254,6 +308,7 @@ window.addEventListener('pointerup', (e) => {
 });
 
 window.addEventListener('pointercancel', () => {
+  endDrag();
   tapStart = null;
   cancelPress();
 });
@@ -270,6 +325,7 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('keydown', (e) => {
   if (!overlay.classList.contains('gone')) return;
   if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+  if (isPlanOpen() && e.code !== 'KeyM' && e.code !== 'Escape') return;
   if (e.code === 'KeyG') {
     if (isPicking()) exitPicker();
     toggleBuild();
@@ -279,8 +335,25 @@ window.addEventListener('keydown', (e) => {
     togglePicker();
     return;
   }
-  if (e.code === 'Escape') {
+  if (e.code === 'KeyM') {
     if (isPicking()) exitPicker();
+    togglePlan();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyZ') {
+    e.preventDefault();
+    if (e.shiftKey) redoEdit();
+    else undoEdit();
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyY') {
+    e.preventDefault();
+    redoEdit();
+    return;
+  }
+  if (e.code === 'Escape') {
+    if (isPlanOpen()) closePlan();
+    else if (isPicking()) exitPicker();
     else escapeBuild();
     return;
   }
@@ -296,6 +369,7 @@ window.addEventListener('resize', () => {
   composer.setSize(window.innerWidth, window.innerHeight);
   updateFxaaResolution();
   syncPanelOverlay();
+  refreshPlan();
 });
 
 // ---------- 启动 ----------
@@ -322,6 +396,8 @@ function loop(now) {
 
   minimap.draw();
   radar.draw();
+  drawPlan();
+  updateBuildOverlay();
 
   statTimer += dt;
   if (statTimer > 0.2) {

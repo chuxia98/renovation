@@ -9,6 +9,10 @@ furnitureGroup.name = 'furniture';
 
 export const placements = [];
 
+const HISTORY_LIMIT = 50;
+const undoStack = [];
+const redoStack = [];
+
 const floorRects = FLOORS.map((f) => ({
   minX: mx(f.x1), maxX: mx(f.x2), minZ: mz(f.z1), maxZ: mz(f.z2),
 }));
@@ -53,7 +57,7 @@ export function bindColliders(colliders) {
   collidersRef = colliders;
 }
 
-export function checkPlacement(type, x, z, rot, variantId) {
+export function checkPlacement(type, x, z, rot, variantId, ignoreEntry = null) {
   const item = catalogItem(type);
   const variant = furnitureVariant(type, variantId);
   const r = THREE.MathUtils.degToRad(rot);
@@ -74,6 +78,7 @@ export function checkPlacement(type, x, z, rot, variantId) {
 
   if (!item.flat) {
     for (const p of placements) {
+      if (p === ignoreEntry) continue;
       const other = catalogItem(p.t);
       if (other.flat) continue;
       const otherVariant = furnitureVariant(p.t, p.v);
@@ -86,6 +91,7 @@ export function checkPlacement(type, x, z, rot, variantId) {
 export function addFurniture(type, x, z, rot, save = true, variantId) {
   const group = createFurniture(type, variantId);
   if (!group) return null;
+  if (save) recordHistory();
   group.position.set(x, 0, z);
   group.rotation.y = THREE.MathUtils.degToRad(rot);
   furnitureGroup.add(group);
@@ -99,6 +105,40 @@ export function snapshot() {
   return placements.map((p) => ({
     t: p.t, v: p.v, x: +p.x.toFixed(3), z: +p.z.toFixed(3), r: Math.round(p.r),
   }));
+}
+
+export function recordHistory() {
+  undoStack.push(snapshot());
+  if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+  redoStack.length = 0;
+}
+
+export function canUndo() {
+  return undoStack.length > 0;
+}
+
+export function canRedo() {
+  return redoStack.length > 0;
+}
+
+export function undoLayout() {
+  if (!undoStack.length) return false;
+  redoStack.push(snapshot());
+  applyLayout(undoStack.pop());
+  saveLayout();
+  return true;
+}
+
+export function redoLayout() {
+  if (!redoStack.length) return false;
+  undoStack.push(snapshot());
+  applyLayout(redoStack.pop());
+  saveLayout();
+  return true;
+}
+
+export function isWalkable(x, z) {
+  return insideFloor(x, z) && !insideWall(x, z, collidersRef);
 }
 
 export function saveLayout() {
@@ -140,6 +180,8 @@ export function loadLayout() {
 }
 
 export function clearFurniture() {
+  if (!placements.length) return;
+  recordHistory();
   applyLayout([]);
   saveLayout();
 }

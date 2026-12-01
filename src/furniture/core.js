@@ -22,9 +22,9 @@ const metalMat = (color, roughness, env = 1.2) => {
 
 const fabric = (color, roughness = 0.94) => phys({
   color, roughness, metalness: 0,
-  sheen: 0.35, sheenRoughness: 0.9,
-  sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35),
-  envMapIntensity: 0.35,
+  sheen: 0.55, sheenRoughness: 0.55,
+  sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.28),
+  envMapIntensity: 0.3,
 });
 
 const fabricDouble = (color, roughness = 0.94) => {
@@ -90,36 +90,46 @@ export const MAT = {
 const BOOK_COLORS = [0x7a4a3a, 0x3e5a6b, 0x7b6b45, 0x8c8c8c, 0x4f6350, 0x9c7f5f];
 export const BOOK_MATS = BOOK_COLORS.map((c) => std(c, 0.9));
 
-const FABRIC_MATS = [
-  'fabricGray', 'fabricBeige', 'fabricDark', 'basket', 'basketLight',
-  'duvet', 'duvetAccent', 'pillow', 'sheet', 'mattress', 'throw', 'cushionRust', 'cushionSage',
-];
+const UPHOLSTERY_MATS = ['fabricGray', 'fabricBeige', 'fabricDark'];
+const BEDDING_MATS = ['duvet', 'duvetAccent', 'pillow', 'sheet', 'mattress'];
+const ACCENT_MATS = ['throw', 'cushionRust', 'cushionSage'];
 const RUG_MATS = ['rug', 'rugBorder'];
 
 // 载入真实贴图后给共享材质补上贴图；颜色仍由 MAT 里的色值控制
+// texTile = 一张贴图覆盖的真实边长（米），part() 会按几何尺寸重算 UV
 export function applyFurnitureTextures() {
   const oak = pbrTextures('oak', 1);
   if (!oak) return;
   const walnut = pbrTextures('walnut', 1);
-  const linen = pbrTextures('linen', 1.5);
-  const rugLinen = pbrTextures('linen', 8);
+  const linen = pbrTextures('linen', 1);
+  const weave = pbrTextures('weave', 1);
+  const boucle = pbrTextures('boucle', 1);
   const marble = pbrTextures('marble', 1);
+  const plaster = pbrTextures('plaster', 1);
 
-  const assign = (mat, tex, normalScale, roughness = 1) => {
+  const assign = (mat, tex, normalScale, texTile, roughness = 1) => {
     mat.map = tex.map;
     mat.normalMap = tex.normalMap;
     mat.roughnessMap = tex.roughnessMap;
     mat.normalScale.set(normalScale, normalScale);
     mat.roughness = roughness;
+    mat.userData.texTile = texTile;
     mat.needsUpdate = true;
   };
 
-  assign(MAT.oak, oak, 0.9);
-  assign(MAT.paleWood, oak, 0.9);
-  assign(MAT.walnut, walnut, 1.0);
-  for (const key of FABRIC_MATS) assign(MAT[key], linen, 2.2);
-  for (const key of RUG_MATS) assign(MAT[key], rugLinen, 1.8);
-  assign(MAT.stoneTop, marble, 0.35, 0.8);
+  assign(MAT.oak, oak, 0.9, 0.45);
+  assign(MAT.paleWood, oak, 0.9, 0.45);
+  assign(MAT.walnut, walnut, 1.0, 0.6);
+  // 沙发/单椅主体用中粗梭织布，靠垫用粗花呢，床品保留细亚麻
+  for (const key of UPHOLSTERY_MATS) assign(MAT[key], weave, 1.7, 0.22);
+  for (const key of BEDDING_MATS) assign(MAT[key], linen, 2.6, 0.24);
+  for (const key of ACCENT_MATS) assign(MAT[key], boucle, 1.8, 0.16);
+  for (const key of ['basket', 'basketLight']) assign(MAT[key], weave, 1.2, 0.12);
+  for (const key of RUG_MATS) assign(MAT[key], weave, 1.3, 0.36);
+  // 奶白柜门/台面补一层极浅的橘皮纹理，避免大面积纯色塑料感
+  assign(MAT.cream, plaster, 0.22, 0.6, 0.95);
+  assign(MAT.white, plaster, 0.18, 0.6, 0.9);
+  assign(MAT.stoneTop, marble, 0.35, 0.9, 0.8);
 }
 
 const GLOSSY_MATS = ['metal', 'brass', 'steel', 'steelBrushed', 'glass', 'cup', 'blackGlass', 'stoneTop', 'screen', 'bezel']; // appliance 走 scene.environment
@@ -133,7 +143,129 @@ export function applyGlossyEnv(envTexture) {
   }
 }
 
+// ---------- 贴图真实密度 ----------
+
+// 家具贴图按真实尺寸铺贴：5cm 拉手与 2m 柜门上的木纹/布纹密度一致，
+// 避免整张纹理被拉伸到柜门上（这是最明显的“假”感来源）
+const scaledGeos = new WeakSet();
+
+function scaleRadialUV(geo, tile, uMeters, vMeters) {
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, (uv.getX(i) * uMeters) / tile, (uv.getY(i) * vMeters) / tile);
+  }
+}
+
+function projectBoxUV(geo, tile) {
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const index = geo.index;
+  const total = index ? index.count : pos.count;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (let t = 0; t < total; t += 3) {
+    const i0 = index ? index.getX(t) : t;
+    const i1 = index ? index.getX(t + 1) : t + 1;
+    const i2 = index ? index.getX(t + 2) : t + 2;
+    a.fromBufferAttribute(pos, i0);
+    b.fromBufferAttribute(pos, i1);
+    c.fromBufferAttribute(pos, i2);
+    n.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a));
+    const ax = Math.abs(n.x);
+    const ay = Math.abs(n.y);
+    const az = Math.abs(n.z);
+    let getU;
+    let getV;
+    if (ax >= ay && ax >= az) {
+      getU = (p) => p.z;
+      getV = (p) => p.y;
+    } else if (ay >= az) {
+      getU = (p) => p.x;
+      getV = (p) => p.z;
+    } else {
+      getU = (p) => p.x;
+      getV = (p) => p.y;
+    }
+    uv.setXY(i0, getU(a) / tile, getV(a) / tile);
+    uv.setXY(i1, getU(b) / tile, getV(b) / tile);
+    uv.setXY(i2, getU(c) / tile, getV(c) / tile);
+  }
+}
+
+function scaleCylinderUV(geo, tile) {
+  const { radiusTop = 0, radiusBottom = 0, height = 0 } = geo.parameters ?? {};
+  const r = (radiusTop + radiusBottom) / 2;
+  const uv = geo.attributes.uv;
+  const index = geo.index;
+  const seen = new Set();
+  for (const grp of geo.groups ?? []) {
+    const side = grp.materialIndex === 0;
+    const su = side ? (Math.PI * 2 * r) / tile : (2 * r) / tile;
+    const sv = side ? height / tile : (2 * r) / tile;
+    for (let i = grp.start; i < grp.start + grp.count; i++) {
+      const vi = index ? index.getX(i) : i;
+      if (seen.has(vi)) continue;
+      seen.add(vi);
+      uv.setXY(vi, uv.getX(vi) * su, uv.getY(vi) * sv);
+    }
+  }
+}
+
+function scaleTextureUV(geo, mat) {
+  const tile = mat?.userData?.texTile;
+  if (!tile || scaledGeos.has(geo)) return;
+  scaledGeos.add(geo);
+  switch (geo.type) {
+    case 'BoxGeometry':
+    case 'RoundedBoxGeometry':
+      projectBoxUV(geo, tile);
+      break;
+    case 'CylinderGeometry':
+      scaleCylinderUV(geo, tile);
+      break;
+    case 'LatheGeometry': {
+      const pts = geo.parameters?.points ?? [];
+      let rMax = 0;
+      let yMin = Infinity;
+      let yMax = -Infinity;
+      for (const p of pts) {
+        rMax = Math.max(rMax, p.x);
+        yMin = Math.min(yMin, p.y);
+        yMax = Math.max(yMax, p.y);
+      }
+      const phi = geo.parameters?.phiLength ?? Math.PI * 2;
+      scaleRadialUV(geo, tile, phi * rMax, Math.max(0.01, yMax - yMin));
+      break;
+    }
+    case 'SphereGeometry': {
+      const r = geo.parameters?.radius ?? 0.5;
+      scaleRadialUV(geo, tile, Math.PI * 2 * r, Math.PI * r);
+      break;
+    }
+    case 'TubeGeometry': {
+      const r = geo.parameters?.radius ?? 0.01;
+      scaleRadialUV(geo, tile, Math.PI * 2 * r, geo.parameters?.path?.getLength?.() ?? 1);
+      break;
+    }
+    case 'PlaneGeometry': {
+      const { width = 1, height = 1 } = geo.parameters ?? {};
+      scaleRadialUV(geo, tile, width, height);
+      break;
+    }
+    case 'ExtrudeGeometry':
+      scaleRadialUV(geo, tile, 1, 1);
+      break;
+    default:
+      break;
+  }
+}
+
 export function part(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  scaleTextureUV(geo, mat);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
   mesh.rotation.set(rx, ry, rz);
@@ -147,6 +279,49 @@ export const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 export const RB = (w, h, d, r = 0.02) => new RoundedBoxGeometry(w, h, d, 3, r);
 export const CYL = (rt, rb, h, seg = 20) => new THREE.CylinderGeometry(rt, rb, h, seg);
 export const LATHE = (pts, seg = 32) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+
+// 落地家具的软接触阴影：日光阴影之外的接地暗部，避免家具像“浮”在地板上
+let contactShadowMat = null;
+
+function contactShadowMaterial() {
+  if (contactShadowMat) return contactShadowMat;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext?.('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(128, 128, 6, 128, 128, 126);
+  grad.addColorStop(0, 'rgba(0,0,0,0.62)');
+  grad.addColorStop(0.42, 'rgba(0,0,0,0.38)');
+  grad.addColorStop(0.78, 'rgba(0,0,0,0.1)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  contactShadowMat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  return contactShadowMat;
+}
+
+export function contactShadow(w, d) {
+  const mat = contactShadowMaterial();
+  if (!mat) return null;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.24, d * 1.24), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.006;
+  mesh.renderOrder = 1;
+  mesh.userData.isContactShadow = true;
+  return mesh;
+}
 
 // 软包盒：顶面加低频起伏，让被子/坐垫不再像硬盒
 export function clothBox(w, h, d, r = 0.03, fold = 0.006, seed = 0) {
@@ -166,6 +341,61 @@ export function clothBox(w, h, d, r = 0.03, fold = 0.006, seed = 0) {
   return geo;
 }
 
+// 搭毯：先平铺一段，再翻过边缘自然下垂的薄布。
+// 局部坐标：平铺段沿 -Z，翻边在 z=0，垂落段朝 +Z；宽度沿 X。
+// 布面有横向下垂与低频褶皱，下摆长度沿宽度轻微起伏，避免切得笔直像硬板。
+export function drapeCloth(w, flat, drop, seed = 0) {
+  const bend = 0.03;
+  const cols = 20;
+  const rows = 28;
+  const W = cols + 1;
+  const arc = (Math.PI / 2) * bend;
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const x = (u - 0.5) * w;
+      const dropC = drop * (1 + 0.05 * Math.sin(u * 8.2 + seed));
+      const s = t * (flat + arc + dropC);
+      let cy;
+      let cz;
+      if (s <= flat) {
+        cz = s - flat;
+        cy = 0;
+      } else if (s <= flat + arc) {
+        const a = (s - flat) / bend;
+        cz = bend * Math.sin(a);
+        cy = -bend * (1 - Math.cos(a));
+      } else {
+        cz = bend;
+        cy = -bend - (s - flat - arc);
+      }
+      // 翻过边缘后布面向中间塌陷一点，布面再叠一层低频褶皱
+      const hang = Math.min(1, Math.max(0, (s - flat + 0.05) / 0.12));
+      const sag = -(0.002 + 0.01 * hang) * Math.cos((u - 0.5) * Math.PI);
+      const fold = 0.005 * Math.sin(x * 7.7 + seed) * Math.sin(s * 6.1 + seed * 1.3) * Math.min(1, s / 0.1);
+      pos.push(x, cy + sag + fold, cz);
+      uv.push(x / 0.16, s / 0.16);
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * W + c;
+      const b = a + W;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // 枕头几何：超椭球把球面拉成圆角矩形，四边自然收薄，中间鼓起
 export function softPillowGeo(w, h, t, boxy = 0.62, puff = 0.9) {
   const geo = new THREE.SphereGeometry(0.5, 28, 20);
@@ -177,7 +407,9 @@ export function softPillowGeo(w, h, t, boxy = 0.62, puff = 0.9) {
     const sx = Math.sign(nx) * Math.abs(nx) ** boxy;
     const sy = Math.sign(ny) * Math.abs(ny) ** boxy;
     const sz = Math.sign(nz) * Math.abs(nz) ** puff;
-    pos.setXYZ(i, sx * w / 2, sy * h / 2, sz * t / 2);
+    // 1% 左右的低频起伏，靠高光表现布面松弛感，避免枕头像光滑气球
+    const wr = 1 + 0.012 * Math.sin(nx * 6.1 + nz * 5.3) * Math.cos(ny * 4.7 - nx * 2.1);
+    pos.setXYZ(i, sx * w / 2 * wr, sy * h / 2 * wr, sz * t / 2 * wr);
   }
   geo.computeVertexNormals();
   return geo;

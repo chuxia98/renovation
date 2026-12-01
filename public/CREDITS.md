@@ -44,7 +44,8 @@ https://polyhaven.com/license
 - `public/models/ph/modern_wooden_cabinet/` — Modern Wooden Cabinet
 - `public/models/ph/potted_plant_02/` — Potted Plant 02
 - `public/models/ph/side_table_01/` — Side Table 01
-- `public/textures/oak-*`, `walnut-*`, `linen-*`, `marble-*`, `plaster-*` — PBR textures
+- `public/textures/oak-*`, `walnut-*`, `linen-*`, `marble-*`, `plaster-*`,
+  `weave-*` (ambientCG Fabric019), `boucle-*` (ambientCG Fabric066) — CC0 PBR textures
 - `public/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr` — Pure Sky HDRI
 
 ## Khronos glTF Sample Assets

@@ -1,7 +1,8 @@
 import {
-  WALLS, FLOORS, BAYS, SHAFTS, PX_PER_M, BAY_TW, mx, mz,
+  WALLS, FLOORS, BAYS, SHAFTS, ROOMS, PX_PER_M, BAY_TW, mx, mz,
 } from './plan.js';
-import { catalogItem } from './furniture.js';
+import { catalogItem, furnitureVariant } from './furniture.js';
+import { t } from './i18n.js';
 
 const PAD = 9;
 const CSS_W = 148;
@@ -59,7 +60,7 @@ function wallSpans(w) {
   return spans;
 }
 
-export function createMinimap(canvas, getState) {
+export function createPlanCanvas(canvas, getState, { cssWidth = CSS_W, rooms = false } = {}) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   let minX = Infinity;
@@ -89,19 +90,28 @@ export function createMinimap(canvas, getState) {
 
   const spanX = maxX - minX;
   const spanZ = maxZ - minZ;
-  const cssW = CSS_W;
-  const cssH = Math.round(cssW * (spanZ / spanX));
-  canvas.width = Math.round(cssW * dpr);
-  canvas.height = Math.round(cssH * dpr);
-  canvas.style.width = `${cssW}px`;
-  canvas.style.height = `${cssH}px`;
-
   const ctx = canvas.getContext('2d');
-  const scale = Math.min((cssW - PAD * 2) / spanX, (cssH - PAD * 2) / spanZ);
-  const offX = (cssW - spanX * scale) / 2 - minX * scale;
-  const offZ = (cssH - spanZ * scale) / 2 - minZ * scale;
+  let cssW = 0;
+  let cssH = 0;
+  let scale = 1;
+  let offX = 0;
+  let offZ = 0;
+
+  function layout(width) {
+    cssW = Math.max(120, Math.round(width));
+    cssH = Math.round(cssW * (spanZ / spanX));
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
+    scale = Math.min((cssW - PAD * 2) / spanX, (cssH - PAD * 2) / spanZ);
+    offX = (cssW - spanX * scale) / 2 - minX * scale;
+    offZ = (cssH - spanZ * scale) / 2 - minZ * scale;
+  }
+
   const X = (x) => offX + x * scale;
   const Z = (z) => offZ + z * scale;
+  layout(cssWidth);
 
   function rect(x1, x2, z1, z2) {
     ctx.rect(X(x1), Z(z1), (x2 - x1) * scale, (z2 - z1) * scale);
@@ -196,8 +206,9 @@ export function createMinimap(canvas, getState) {
     }
     for (const group of [flat, solid]) {
       for (const [p, item] of group) {
-        const w = item.w * scale;
-        const d = item.d * scale;
+        const variant = furnitureVariant(p.t, p.v) || item;
+        const w = variant.w * scale;
+        const d = variant.d * scale;
         ctx.save();
         ctx.translate(X(p.x), Z(p.z));
         ctx.rotate((-p.r * Math.PI) / 180);
@@ -216,6 +227,8 @@ export function createMinimap(canvas, getState) {
         ctx.restore();
       }
     }
+
+    if (rooms) drawRoomLabels();
 
     const px = X(s.x);
     const pz = Z(s.z);
@@ -243,7 +256,72 @@ export function createMinimap(canvas, getState) {
     ctx.stroke();
   }
 
-  return { draw };
+  function drawRoomLabels() {
+    const nameSize = Math.max(10, Math.min(14, cssW / 72));
+    const areaSize = Math.max(8, nameSize - 3);
+    for (const room of ROOMS) {
+      let area = 0;
+      let cx = 0;
+      let cz = 0;
+      for (const f of FLOORS) {
+        if (f.room !== room.id) continue;
+        const w = mx(f.x2) - mx(f.x1);
+        const d = mz(f.z2) - mz(f.z1);
+        if (w < 0.25 || d < 0.25) continue;
+        const a = w * d;
+        area += a;
+        cx += ((mx(f.x1) + mx(f.x2)) / 2) * a;
+        cz += ((mz(f.z1) + mz(f.z2)) / 2) * a;
+      }
+      if (area < 0.6) continue;
+      const name = t(`room.${room.id}`);
+      const areaText = `${area.toFixed(1)} m²`;
+      ctx.font = `600 ${nameSize}px "PingFang SC", system-ui, sans-serif`;
+      const nameW = ctx.measureText(name).width;
+      ctx.font = `${areaSize}px "PingFang SC", system-ui, sans-serif`;
+      const areaW = ctx.measureText(areaText).width;
+      const bw = Math.max(nameW, areaW) + 12;
+      const bh = nameSize + areaSize + 8;
+      let bx = X(cx / area) - bw / 2;
+      let by = Z(cz / area) - bh / 2;
+      bx = Math.max(2, Math.min(cssW - bw - 2, bx));
+      by = Math.max(2, Math.min(cssH - bh - 2, by));
+      ctx.fillStyle = 'rgba(12, 14, 17, 0.58)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = 'rgba(243, 238, 230, 0.94)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 ${nameSize}px "PingFang SC", system-ui, sans-serif`;
+      ctx.fillText(name, bx + bw / 2, by + 4 + nameSize / 2);
+      ctx.fillStyle = 'rgba(243, 238, 230, 0.58)';
+      ctx.font = `${areaSize}px "PingFang SC", system-ui, sans-serif`;
+      ctx.fillText(areaText, bx + bw / 2, by + bh - 4 - areaSize / 2);
+    }
+  }
+
+  return {
+    draw,
+    toWorld(clientX, clientY) {
+      const box = canvas.getBoundingClientRect();
+      return {
+        x: (clientX - box.left - offX) / scale,
+        z: (clientY - box.top - offZ) / scale,
+      };
+    },
+    setWidth(width) {
+      layout(width);
+    },
+    get cssWidth() {
+      return cssW;
+    },
+    get cssHeight() {
+      return cssH;
+    },
+  };
+}
+
+export function createMinimap(canvas, getState) {
+  return createPlanCanvas(canvas, getState, { cssWidth: CSS_W });
 }
 
 // 游戏式小地图：以玩家为中心、朝向朝上、圆形裁切
