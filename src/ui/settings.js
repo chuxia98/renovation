@@ -68,18 +68,21 @@ export function initSettings({ daylightLights, glossyMaterials, dayNight, qualit
   });
 
   // 电视直播默认关闭，打开后才按需加载 hls.js 并播放
-  // 是否显示由 <meta name="hourse-config"> 指向的服务器配置文件决定，
-  // 只有显式写入 "tv": true 才显示；文件缺失、跨域失败或格式错误一律隐藏
+  // 是否显示与默认流地址由 <meta name="hourse-config"> 指向的服务器配置文件决定：
+  // 只有显式写入 "tv": true 才显示；"tvUrl" 为默认 m3u8 地址。
+  // 文件缺失、跨域失败或格式错误一律隐藏
   async function initTv() {
     let visible = false;
+    let defaultStream = TV_DEFAULT_URL;
     try {
       const meta = document.querySelector('meta[name="hourse-config"]');
       const raw = meta?.content?.trim() || `${import.meta.env.BASE_URL}config.json`;
-      const configUrl = new URL(raw, document.baseURI).href;
-      const res = await fetch(configUrl, { cache: 'no-store' });
+      const endpoint = new URL(raw, document.baseURI).href;
+      const res = await fetch(endpoint, { cache: 'no-store' });
       if (res.ok) {
         const config = await res.json();
         visible = config?.tv === true;
+        if (typeof config?.tvUrl === 'string' && config.tvUrl.trim()) defaultStream = config.tvUrl.trim();
       }
     } catch {
       /* 配置读不到时保持隐藏 */
@@ -89,22 +92,24 @@ export function initSettings({ daylightLights, glossyMaterials, dayNight, qualit
       return;
     }
 
-    let tvState = { on: false, url: TV_DEFAULT_URL };
+    let saved = null;
     try {
-      const saved = JSON.parse(localStorage.getItem(TV_KEY) || 'null');
-      if (saved && typeof saved === 'object') tvState = { ...tvState, ...saved };
+      saved = JSON.parse(localStorage.getItem(TV_KEY) || 'null');
     } catch {
       /* 存档损坏时回落默认值 */
     }
-    tvToggle.checked = !!tvState.on;
-    tvUrl.value = tvState.url || TV_DEFAULT_URL;
+    // 只有用户手动改过地址才覆盖配置里的默认值
+    let overrideUrl = typeof saved?.url === 'string' && saved.url.trim() ? saved.url.trim() : '';
+    tvToggle.checked = saved?.on === true;
+    tvUrl.value = overrideUrl || defaultStream;
     onTvError(() => toast(t('toast.tvFailed')));
     function saveTvState() {
       try {
-        localStorage.setItem(TV_KEY, JSON.stringify({
-          on: tvToggle.checked,
-          url: tvUrl.value.trim() || TV_DEFAULT_URL,
-        }));
+        localStorage.setItem(TV_KEY, JSON.stringify(
+          overrideUrl
+            ? { on: tvToggle.checked, url: overrideUrl }
+            : { on: tvToggle.checked },
+        ));
       } catch {
         /* localStorage 不可用时静默跳过 */
       }
@@ -116,9 +121,10 @@ export function initSettings({ daylightLights, glossyMaterials, dayNight, qualit
       saveTvState();
     });
     tvUrl.addEventListener('change', () => {
-      const url = tvUrl.value.trim() || TV_DEFAULT_URL;
-      tvUrl.value = url;
-      setTvUrl(url);
+      const value = tvUrl.value.trim();
+      overrideUrl = value && value !== defaultStream ? value : '';
+      tvUrl.value = overrideUrl || defaultStream;
+      setTvUrl(tvUrl.value);
       saveTvState();
     });
   }
