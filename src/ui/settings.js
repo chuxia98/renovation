@@ -1,16 +1,22 @@
-import { setLang, getLang } from '../i18n.js';
+import { setLang, getLang, t } from '../i18n.js';
 import { formatHour } from '../core/dayNight.js';
 import { applyGlossyEnv } from '../furniture.js';
 import { scene, envTexture } from '../core/scene.js';
+import { TV_DEFAULT_URL, onTvError, setTvEnabled, setTvUrl } from '../core/tvPlayer.js';
+import { toast } from './toast.js';
 
 const ENV_KEY = 'hourse-env-v1';
 const VENT_KEY = 'hourse-vent-v1';
+const TV_KEY = 'hourse-tv-v1';
 
 const settingsBtn = document.getElementById('btn-settings');
 const settingsPanel = document.getElementById('settings-panel');
 const langSelect = document.getElementById('lang-select');
 const envToggle = document.getElementById('env-toggle');
 const ventToggle = document.getElementById('vent-toggle');
+const tvSettings = document.getElementById('tv-settings');
+const tvToggle = document.getElementById('tv-toggle');
+const tvUrl = document.getElementById('tv-url');
 const daylightRange = document.getElementById('daylight-range');
 const daylightTime = document.getElementById('daylight-time');
 const daylightAuto = document.getElementById('daylight-auto');
@@ -60,6 +66,63 @@ export function initSettings({ daylightLights, glossyMaterials, dayNight, qualit
     vent.set(ventToggle.checked);
     localStorage.setItem(VENT_KEY, ventToggle.checked ? 'on' : 'off');
   });
+
+  // 电视直播默认关闭，打开后才按需加载 hls.js 并播放
+  // 是否显示由 <meta name="hourse-config"> 指向的服务器配置文件决定，
+  // 只有显式写入 "tv": true 才显示；文件缺失、跨域失败或格式错误一律隐藏
+  async function initTv() {
+    let visible = false;
+    try {
+      const meta = document.querySelector('meta[name="hourse-config"]');
+      const raw = meta?.content?.trim() || `${import.meta.env.BASE_URL}config.json`;
+      const configUrl = new URL(raw, document.baseURI).href;
+      const res = await fetch(configUrl, { cache: 'no-store' });
+      if (res.ok) {
+        const config = await res.json();
+        visible = config?.tv === true;
+      }
+    } catch {
+      /* 配置读不到时保持隐藏 */
+    }
+    if (!visible) {
+      tvSettings.classList.add('hidden');
+      return;
+    }
+
+    let tvState = { on: false, url: TV_DEFAULT_URL };
+    try {
+      const saved = JSON.parse(localStorage.getItem(TV_KEY) || 'null');
+      if (saved && typeof saved === 'object') tvState = { ...tvState, ...saved };
+    } catch {
+      /* 存档损坏时回落默认值 */
+    }
+    tvToggle.checked = !!tvState.on;
+    tvUrl.value = tvState.url || TV_DEFAULT_URL;
+    onTvError(() => toast(t('toast.tvFailed')));
+    function saveTvState() {
+      try {
+        localStorage.setItem(TV_KEY, JSON.stringify({
+          on: tvToggle.checked,
+          url: tvUrl.value.trim() || TV_DEFAULT_URL,
+        }));
+      } catch {
+        /* localStorage 不可用时静默跳过 */
+      }
+    }
+    setTvUrl(tvUrl.value);
+    if (tvToggle.checked) setTvEnabled(true);
+    tvToggle.addEventListener('change', () => {
+      setTvEnabled(tvToggle.checked);
+      saveTvState();
+    });
+    tvUrl.addEventListener('change', () => {
+      const url = tvUrl.value.trim() || TV_DEFAULT_URL;
+      tvUrl.value = url;
+      setTvUrl(url);
+      saveTvState();
+    });
+  }
+  initTv();
 
   langSelect.addEventListener('change', () => setLang(langSelect.value));
 

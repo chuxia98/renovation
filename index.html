@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 运行时开关配置的读取位置，相对于当前页面；可改成服务器上的任意绝对路径或 URL -->
+    <meta name="hourse-config" content="config.json" />
     <title>Unit 02 · Building 2 · 3D Walkthrough</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -40,6 +42,15 @@
         <div class="settings-row">
           <label for="vent-toggle" data-i18n="settings.vent">East vent louver</label>
           <input id="vent-toggle" class="switch" type="checkbox" />
+        </div>
+        <div id="tv-settings">
+          <div class="settings-row">
+            <label for="tv-toggle" data-i18n="settings.tv">TV live stream</label>
+            <input id="tv-toggle" class="switch" type="checkbox" />
+          </div>
+          <input id="tv-url" class="settings-url" type="url" spellcheck="false"
+            data-i18n-placeholder="settings.tvUrl" />
+          <div class="settings-hint" data-i18n="settings.tvHint">HLS streams must allow cross-origin (CORS).</div>
         </div>
         <div class="settings-row">
           <label for="daylight-range" data-i18n="settings.daylight">Time of day</label>

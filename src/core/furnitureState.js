@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { FLOORS, mx, mz } from '../plan.js';
 import { catalogItem, furnitureVariant, createFurniture } from '../furniture.js';
+import { bindTvRoot, refreshTvScreens } from './tvPlayer.js';
 
 export const STORE_KEY = 'hourse-layout-v1';
 
 export const furnitureGroup = new THREE.Group();
 furnitureGroup.name = 'furniture';
+bindTvRoot(furnitureGroup);
 
 export const placements = [];
 
@@ -97,7 +99,10 @@ export function addFurniture(type, x, z, rot, save = true, variantId) {
   furnitureGroup.add(group);
   const entry = { t: type, v: group.userData.variant, x, z, r: rot, group };
   placements.push(entry);
-  if (save) saveLayout();
+  if (save) {
+    refreshTvScreens();
+    saveLayout();
+  }
   return group;
 }
 
@@ -156,6 +161,7 @@ export function applyLayout(data) {
     if (!catalogItem(p.t)) continue;
     addFurniture(p.t, p.x, p.z, p.r, false, p.v);
   }
+  refreshTvScreens();
 }
 
 // 内置默认布局：空房 / 洁具（马桶靠卫生间东墙、洗手台靠入口右手凹口东墙，均朝西）

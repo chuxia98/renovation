@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "hls.js": "^1.7.4",
     "three": "^0.170.0"
   },
   "devDependencies": {

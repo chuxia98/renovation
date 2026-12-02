@@ -5,6 +5,10 @@ dist/
 .shots/
 .claude/settings.local.json
 
+.trae-html-share-packages
+
+public/config.json
+
 # Derived floor-plan analysis artifacts
 crop_*.png
 walls_debug.png

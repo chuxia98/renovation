@@ -70,7 +70,10 @@ function addTv(g, y, width = 1.32) {
   part(g, B(width * 0.32, 0.02, 0.2), MAT.black, 0, y + 0.01, -0.02);
   part(g, B(0.07, 0.12, 0.05), MAT.black, 0, y + 0.07, -0.05);
   part(g, B(width, h, 0.045), MAT.bezel, 0, y + 0.12 + h / 2, 0);
-  part(g, tvScreenGeometry(width * 0.94, h * 0.9), MAT.screen, 0, y + 0.12 + h / 2, 0.0335);
+  const screen = part(g, tvScreenGeometry(width * 0.94, h * 0.9), MAT.screen, 0, y + 0.12 + h / 2, 0.0335);
+  // 电视直播开启时由 tvPlayer 把屏幕材质换成 VideoTexture
+  screen.userData.tvScreen = true;
+  screen.userData.tvScreenOff = MAT.screen;
 }
 
 export function tvStorage() {

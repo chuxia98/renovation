@@ -61,6 +61,7 @@ npm run preview -- --port 5179 --strictPort
 ### 资源与部署
 
 - 加载 `public/` 资源必须加 `import.meta.env.BASE_URL` 前缀，禁止以 `/` 开头的绝对路径。
+- 运行时开关读取 `<meta name="hourse-config">` 指向的配置文件（默认同域 `config.json`，即服务器部署目录下该文件），如 `tv` 控制电视直播入口显隐；文件缺失、读取失败或非 `true` 时隐藏。部署 rsync 已 `--exclude=config.json`，该文件不会被覆盖或删除。
 - 只引入 CC0 资产，并在两份 `CREDITS.md` 登记来源。
 - 项目刻意不打包 3D 模型文件，体量控制优先（贴图压到 512 的规则见 `pbr.js` / `textures.js`）。
 
@@ -81,6 +82,7 @@ localStorage 键存在版本号，改动数据结构时要兼容旧存档（或�
 - `hourse-layout-schemes-v1`（保存的布局方案）
 - `hourse-daylight-v1`（日光时刻与日夜循环开关）
 - `hourse-quality-v1`（画质档位：流畅 / 均衡 / 高画质）
+- `hourse-tv-v1`（电视直播开关与 HLS 流地址）
 
 ### 渲染链路
 

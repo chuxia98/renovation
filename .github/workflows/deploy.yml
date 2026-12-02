@@ -44,5 +44,5 @@ jobs:
           SSH_PORT: ${{ secrets.SSH_PORT }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
-          rsync -rlptz --delete -e "ssh -p ${SSH_PORT:-22}" \
+          rsync -rlptz --delete --exclude=config.json -e "ssh -p ${SSH_PORT:-22}" \
             dist/ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
