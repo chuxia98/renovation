@@ -79,7 +79,7 @@ hoverHelper.renderOrder = 998;
 
 const DOT_GEO = new THREE.SphereGeometry(0.035, 16, 12);
 const DOT_MAT = new THREE.MeshBasicMaterial({
-  color: 0xffa94f, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95,
+  color: 0xffa94f, depthWrite: false, transparent: true, opacity: 0.95,
 });
 
 const raycaster = new THREE.Raycaster();
@@ -228,7 +228,7 @@ function numberSprite(number, at) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texture, depthTest: false, depthWrite: false, transparent: true,
+    map: texture, depthWrite: false, transparent: true,
   }));
   sprite.scale.set(0.13, 0.13, 1);
   sprite.position.copy(at).add(new THREE.Vector3(0, 0.1, 0));
