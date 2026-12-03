@@ -547,10 +547,12 @@ function cachedRelief(key, build) {
 }
 
 // 默认暖现代以哑光、柔光为主；conf.gloss 用于亮面砖方案（视频同款）
+// env 只给很弱的环境反射：HDRI 是室外天空，室内地板若按原强度反射，
+// 会在封闭区域出现明显的天空/窗户状亮斑；镜面高光仍由吸顶灯等直接光源提供
 const FLOOR_SURFACE = {
-  wood: { normalStrength: 2.0, baseRough: 0.52, roughRange: 0.8, blur: 2, clearcoat: 0.12, clearcoatRoughness: 0.55, env: 0.45, normalScale: 0.6 },
-  tile: { normalStrength: 1.6, baseRough: 0.34, roughRange: 1.2, blur: 1, clearcoat: 0.1, clearcoatRoughness: 0.45, env: 0.3, normalScale: 0.6 },
-  stone: { normalStrength: 1.4, baseRough: 0.58, roughRange: 1.0, blur: 1, clearcoat: 0.02, clearcoatRoughness: 0.8, env: 0.25, normalScale: 0.55 },
+  wood: { normalStrength: 2.0, baseRough: 0.52, roughRange: 0.8, blur: 2, clearcoat: 0.12, clearcoatRoughness: 0.55, env: 0.1, normalScale: 0.6 },
+  tile: { normalStrength: 1.6, baseRough: 0.34, roughRange: 1.2, blur: 1, clearcoat: 0.1, clearcoatRoughness: 0.45, env: 0.07, normalScale: 0.6 },
+  stone: { normalStrength: 1.4, baseRough: 0.58, roughRange: 1.0, blur: 1, clearcoat: 0.02, clearcoatRoughness: 0.8, env: 0.06, normalScale: 0.55 },
 };
 
 export function createFloorMaterial(kind, w, d, cfg = {}) {
@@ -564,7 +566,7 @@ export function createFloorMaterial(kind, w, d, cfg = {}) {
     baseRough: mix(base.baseRough, 0.1),
     clearcoat: mix(base.clearcoat, 1),
     clearcoatRoughness: mix(base.clearcoatRoughness, 0.04),
-    env: mix(base.env, 2.2),
+    env: mix(base.env, 0.45),
   } : base;
   const map = floorTexture(kind, w, d, conf);
   const { normal, rough } = cachedRelief(
