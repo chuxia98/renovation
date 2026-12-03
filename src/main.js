@@ -194,6 +194,7 @@ if (isTouch) body.classList.add('touch');
 const overlay = document.getElementById('overlay');
 const modeEl = document.getElementById('mode');
 const statsEl = document.getElementById('stats');
+const fpsEl = document.getElementById('fps');
 const hintEl = document.getElementById('hint');
 const barSubEl = document.querySelector('.bar-sub');
 const exitBtnEl = document.getElementById('btn-exit');
@@ -501,9 +502,19 @@ loadLayout();
 
 let last = performance.now();
 let statTimer = 0;
+let fpsFrames = 0;
+let fpsStart = performance.now();
 
 function loop(now) {
   requestAnimationFrame(loop);
+
+  // FPS：0.5 秒窗口取平均，避免读数每帧跳动
+  fpsFrames += 1;
+  if (now - fpsStart >= 500) {
+    fpsEl.textContent = t('hud.fps', { n: Math.round((fpsFrames * 1000) / (now - fpsStart)) });
+    fpsFrames = 0;
+    fpsStart = now;
+  }
 
   // 光追模式：保持机位完全静止，只用路径追踪器累积样本
   if (photoMode.isActive()) {
