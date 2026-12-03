@@ -1,0 +1,88 @@
+/* ---------- 光线追踪照片模式 ---------- */
+
+#photo-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+/* 照片模式只保留光追画面与底部工具条 */
+body.photo-mode #hud,
+body.photo-mode #minimap,
+body.photo-mode #radar,
+body.photo-mode #hint,
+body.photo-mode #mode,
+body.photo-mode #crosshair,
+body.photo-mode #settings,
+body.photo-mode #btn-pick,
+body.photo-mode #build-fab {
+  display: none !important;
+}
+
+.photo-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  max-width: calc(100vw - 40px);
+  padding: 12px 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: rgba(18, 20, 24, 0.9);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.photo-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.photo-status {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-hint {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+
+.photo-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.photo-actions button {
+  padding: 7px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.photo-actions button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: rgba(224, 169, 109, 0.45);
+}
+
+.photo-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+#photo-save {
+  border-color: rgba(224, 169, 109, 0.4);
+  color: var(--accent);
+}

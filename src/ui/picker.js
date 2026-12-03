@@ -41,6 +41,7 @@ const KIND_LABEL = {
   furniture: 'pick.kind.furniture',
   door: 'pick.kind.door',
   slider: 'pick.kind.slider',
+  light: 'pick.kind.light',
   'window-frame': 'pick.kind.window',
   'window-glass': 'pick.kind.glass',
   glass: 'pick.kind.glass',
@@ -165,6 +166,7 @@ function describe(hit) {
   while (node && !node.userData.interact) node = node.parent;
   if (node) {
     const record = node.userData.interact;
+    if (record.kind === 'light') return { kind: 'light', node, on: !!record.on };
     return {
       kind: record.kind === 'door' ? 'door' : 'slider',
       node,

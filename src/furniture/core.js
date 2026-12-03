@@ -20,11 +20,12 @@ const metalMat = (color, roughness, env = 1.2) => {
   return mat;
 };
 
-const fabric = (color, roughness = 0.94) => phys({
+const fabric = (color, roughness = 0.96) => phys({
   color, roughness, metalness: 0,
-  sheen: 0.55, sheenRoughness: 0.55,
-  sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.28),
-  envMapIntensity: 0.3,
+  // 哑光梭织布：高光收窄，避免软包出现塑料感的整片反光
+  sheen: 0.28, sheenRoughness: 0.72,
+  sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.16),
+  envMapIntensity: 0.26,
 });
 
 const fabricDouble = (color, roughness = 0.94) => {
@@ -32,6 +33,61 @@ const fabricDouble = (color, roughness = 0.94) => {
   mat.side = THREE.DoubleSide;
   return mat;
 };
+
+// 熄屏电视玻璃：真实面板几乎全黑，只留极淡的窗光反射与灰层；
+// 反射本身交给 HDRI，贴图只压住底色，避免整块屏幕发灰像没关机的蓝屏
+function screenOffMaterial() {
+  const mat = phys({
+    color: 0xffffff, roughness: 0.05, metalness: 0,
+    clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.35,
+  });
+  const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
+  if (typeof document === 'undefined' || isJsdom) {
+    mat.color.setHex(0x080a0d);
+    return mat;
+  }
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 576;
+  const g = c.getContext?.('2d');
+  if (!g) {
+    mat.color.setHex(0x080a0d);
+    return mat;
+  }
+  g.fillStyle = '#06080b';
+  g.fillRect(0, 0, 1024, 576);
+  // 左上角斜向窗光，控制在小范围内，避免整块屏幕被灰雾盖住
+  const win = g.createRadialGradient(250, 150, 12, 250, 150, 300);
+  win.addColorStop(0, 'rgba(196,212,228,0.16)');
+  win.addColorStop(0.45, 'rgba(150,170,190,0.06)');
+  win.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = win;
+  g.fillRect(0, 0, 1024, 576);
+  // 一道更淡的斜向光带，模拟天花板灯槽
+  const band = g.createLinearGradient(0, 420, 1024, 120);
+  band.addColorStop(0, 'rgba(255,255,255,0)');
+  band.addColorStop(0.5, 'rgba(210,220,232,0.055)');
+  band.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = band;
+  g.fillRect(0, 0, 1024, 576);
+  // 少量灰尘颗粒与四角压暗
+  for (let i = 0; i < 60; i++) {
+    g.fillStyle = `rgba(220,228,236,${0.005 + Math.random() * 0.008})`;
+    g.beginPath();
+    g.arc(Math.random() * 1024, Math.random() * 576, Math.random() * 1.4 + 0.4, 0, Math.PI * 2);
+    g.fill();
+  }
+  const vig = g.createRadialGradient(512, 288, 240, 512, 288, 640);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.55)');
+  g.fillStyle = vig;
+  g.fillRect(0, 0, 1024, 576);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  mat.map = tex;
+  return mat;
+}
 
 // 暖现代/奶油风：浅橡木、亚麻织物、哑光石英与拉丝五金
 export const MAT = {
@@ -41,6 +97,10 @@ export const MAT = {
   fabricGray: fabric(0x9c978e),
   fabricBeige: fabric(0xc1b2a0),
   fabricDark: fabric(0x5c5952),
+  // 视频同款橄榄绿沙发：深色底框 + 中色坐垫 + 浅一档靠垫
+  fabricOliveDeep: fabric(0x565c40),
+  fabricOlive: fabric(0x666b4b),
+  fabricOliveLight: fabric(0x737858),
   basket: fabricDouble(0xc1b2a0),
   basketLight: fabricDouble(0xd6ccbc),
   cream: phys({ color: 0xece6db, roughness: 0.7, metalness: 0, clearcoat: 0.04, clearcoatRoughness: 0.6, envMapIntensity: 0.45 }),
@@ -77,8 +137,14 @@ export const MAT = {
   shade: new THREE.MeshStandardMaterial({
     color: 0xf5ecdc, emissive: 0xffcf96, emissiveIntensity: 1.15, roughness: 0.92, side: THREE.DoubleSide,
   }),
-  screen: phys({ color: 0x8b98a4, roughness: 0.07, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, vertexColors: true }),
+  screen: screenOffMaterial(),
   bezel: phys({ color: 0x0e1013, roughness: 0.35, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.2 }),
+  tvBody: std(0x141619, 0.52),
+  tvFrame: metalMat(0x34383c, 0.3, 1.0),
+  tvStand: metalMat(0x2b2e31, 0.34, 0.9),
+  standbyLed: new THREE.MeshStandardMaterial({
+    color: 0x1a1a1a, emissive: 0xfff2df, emissiveIntensity: 1.2, roughness: 0.4,
+  }),
   glass: phys({
     color: 0xdfeaeb, transparent: true, opacity: 0.12, roughness: 0.03,
     metalness: 0, ior: 1.5, envMapIntensity: 1.5,
@@ -90,7 +156,7 @@ export const MAT = {
 const BOOK_COLORS = [0x7a4a3a, 0x3e5a6b, 0x7b6b45, 0x8c8c8c, 0x4f6350, 0x9c7f5f];
 export const BOOK_MATS = BOOK_COLORS.map((c) => std(c, 0.9));
 
-const UPHOLSTERY_MATS = ['fabricGray', 'fabricBeige', 'fabricDark'];
+const UPHOLSTERY_MATS = ['fabricGray', 'fabricBeige', 'fabricDark', 'fabricOliveDeep', 'fabricOlive', 'fabricOliveLight'];
 const BEDDING_MATS = ['duvet', 'duvetAccent', 'pillow', 'sheet', 'mattress'];
 const ACCENT_MATS = ['throw', 'cushionRust', 'cushionSage'];
 const RUG_MATS = ['rug', 'rugBorder'];
@@ -106,6 +172,7 @@ export function applyFurnitureTextures() {
   const boucle = pbrTextures('boucle', 1);
   const marble = pbrTextures('marble', 1);
   const plaster = pbrTextures('plaster', 1);
+  const steel = pbrTextures('steel', 1);
 
   const assign = (mat, tex, normalScale, texTile, roughness = 1) => {
     mat.map = tex.map;
@@ -130,9 +197,15 @@ export function applyFurnitureTextures() {
   assign(MAT.cream, plaster, 0.22, 0.6, 0.95);
   assign(MAT.white, plaster, 0.18, 0.6, 0.9);
   assign(MAT.stoneTop, marble, 0.35, 0.9, 0.8);
+  // 金属件补真实扫描的微表面：拉丝/喷砂的粗糙度起伏能打散大面积镜面反射，
+  // 避免油烟机、冰箱把手看起来像抛光塑料
+  assign(MAT.steel, steel, 0.35, 0.3, 0.7);
+  assign(MAT.steelBrushed, steel, 0.55, 0.24, 0.85);
+  assign(MAT.metal, steel, 0.3, 0.2, 0.7);
+  assign(MAT.appliance, plaster, 0.16, 0.7, 0.7);
 }
 
-const GLOSSY_MATS = ['metal', 'brass', 'steel', 'steelBrushed', 'glass', 'cup', 'blackGlass', 'stoneTop', 'screen', 'bezel']; // appliance 走 scene.environment
+const GLOSSY_MATS = ['metal', 'brass', 'steel', 'steelBrushed', 'glass', 'cup', 'blackGlass', 'stoneTop', 'screen', 'bezel', 'tvFrame', 'tvStand']; // appliance 走 scene.environment
 
 // 高反射材质单独挂 HDRI，保留玻璃/金属反射；传 null 时清除
 export function applyGlossyEnv(envTexture) {
@@ -292,9 +365,9 @@ function contactShadowMaterial() {
   const g = c.getContext?.('2d');
   if (!g) return null;
   const grad = g.createRadialGradient(128, 128, 6, 128, 128, 126);
-  grad.addColorStop(0, 'rgba(0,0,0,0.62)');
-  grad.addColorStop(0.42, 'rgba(0,0,0,0.38)');
-  grad.addColorStop(0.78, 'rgba(0,0,0,0.1)');
+  grad.addColorStop(0, 'rgba(0,0,0,0.66)');
+  grad.addColorStop(0.42, 'rgba(0,0,0,0.4)');
+  grad.addColorStop(0.78, 'rgba(0,0,0,0.11)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 256, 256);
@@ -303,7 +376,7 @@ function contactShadowMaterial() {
   contactShadowMat = new THREE.MeshBasicMaterial({
     map: tex,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.78,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,

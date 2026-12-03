@@ -34,11 +34,11 @@ const ROOM_FLOOR_SIZES = {
 
 export const FLOOR_SWATCHES = {
   wood: ['#b08a62', '#c2a37d', '#6a4a34', '#d3b48d', '#8c8880', '#4f3a2a'],
-  tile: ['#dfd9ce', '#c8c4bd', '#d9cdb9', '#8f8d88', '#6f6d68', '#b06a4f', '#7c8c78'],
+  tile: ['#f2f1ed', '#dfd9ce', '#c8c4bd', '#d9cdb9', '#8f8d88', '#6f6d68', '#b06a4f', '#7c8c78'],
   stone: ['#a9a49b', '#8f8a82', '#c2bdb4', '#6f6a62'],
 };
 
-export const WALL_SWATCHES = ['#efeae2', '#f5f0e6', '#d8d2c6', '#c3cbb8', '#b7c4c9', '#d7b8a5', '#5a5d5c'];
+export const WALL_SWATCHES = ['#f7f6f3', '#efeae2', '#f5f0e6', '#d8d2c6', '#c3cbb8', '#b7c4c9', '#d7b8a5', '#5a5d5c'];
 
 export const BALCONY_MODES = ['solid', 'glass'];
 

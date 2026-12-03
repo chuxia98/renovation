@@ -14,11 +14,11 @@ describe('日夜交替', () => {
   it('正午最亮，太阳在南侧最高处', () => {
     const noon = daylightState(12);
     expect(noon.daylight).toBe(1);
-    expect(noon.sun.intensity).toBeCloseTo(1.7);
+    expect(noon.sun.intensity).toBeCloseTo(2.7);
     expect(noon.sun.y).toBeGreaterThan(19);
     expect(noon.sun.x).toBeCloseTo(5.2, 5);
     expect(noon.sun.z).toBeGreaterThan(5.8);
-    expect(noon.lampBoost).toBe(1);
+    expect(noon.lampBoost).toBeCloseTo(0.3);
   });
 
   it('15:00 太阳在西南，与默认机位光线一致', () => {
@@ -28,7 +28,7 @@ describe('日夜交替', () => {
     expect(s.sun.x).toBeLessThan(5.2);
     expect(s.sun.z).toBeGreaterThan(5.8);
     expect(s.sun.y).toBeGreaterThan(5.8);
-    expect(s.windowPower).toBeCloseTo(3);
+    expect(s.windowPower).toBeCloseTo(1.9);
     expect(s.skyColor.getHex()).toBe(0xffffff);
   });
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FLOORS, mx, mz } from '../plan.js';
 import { catalogItem, furnitureVariant, createFurniture } from '../furniture.js';
 import { bindTvRoot, refreshTvScreens } from './tvPlayer.js';
+import { invalidateShadows } from './scene.js';
 
 export const STORE_KEY = 'hourse-layout-v1';
 
@@ -99,6 +100,7 @@ export function addFurniture(type, x, z, rot, save = true, variantId) {
   furnitureGroup.add(group);
   const entry = { t: type, v: group.userData.variant, x, z, r: rot, group };
   placements.push(entry);
+  invalidateShadows();
   if (save) {
     refreshTvScreens();
     saveLayout();
@@ -161,6 +163,8 @@ export function applyLayout(data) {
     if (!catalogItem(p.t)) continue;
     addFurniture(p.t, p.x, p.z, p.r, false, p.v);
   }
+  // 清空/撤销等只移除不新增的情况也要让缓存的阴影失效
+  invalidateShadows();
   refreshTvScreens();
 }
 

@@ -10,11 +10,13 @@ const SUN_DISTANCE = 22;
 const CYCLE_SECONDS = 180;
 const DEFAULT_HOUR = 15;
 
-const BASE_SUN = 1.7;
-const BASE_HEMI = 0.18;
-const BASE_AMBIENT = 0.05;
-const BASE_ENV = 0.2;
-const BASE_WINDOW = 3.0;
+// 白天让直射日光成为主光，窗洞面光只做柔和补光：
+// 面光没有阴影，强度过高会把墙角和家具压成一片平光
+const BASE_SUN = 2.7;
+const BASE_HEMI = 0.32;
+const BASE_AMBIENT = 0.075;
+const BASE_ENV = 0.44;
+const BASE_WINDOW = 1.9;
 const BASE_LAMP_GLOW = 2.2;
 
 const C = {
@@ -26,11 +28,12 @@ const C = {
   fogDay: new THREE.Color(0xe4edf2),
   fogDusk: new THREE.Color(0xe7c9ab),
   fogNight: new THREE.Color(0x0f1823),
-  hemiSkyDay: new THREE.Color(0xdfeaf5),
+  hemiSkyDay: new THREE.Color(0xf3eee4),
   hemiSkyNight: new THREE.Color(0x33465f),
-  hemiGroundDay: new THREE.Color(0x8a7a66),
+  hemiGroundDay: new THREE.Color(0xa38b73),
   hemiGroundNight: new THREE.Color(0x171c23),
-  windowDay: new THREE.Color(0xe4edf9),
+  // 窗洞面光偏暖：阴天/背光墙面不应被冷蓝天空压成灰蓝
+  windowDay: new THREE.Color(0xf5eee1),
   windowDusk: new THREE.Color(0xffb27a),
 };
 
@@ -80,17 +83,22 @@ export function daylightState(hour) {
     fogColor: C.fogNight.clone().lerp(C.fogDay, daylight).lerp(C.fogDusk, dusk),
     hemiSky: C.hemiSkyNight.clone().lerp(C.hemiSkyDay, daylight),
     hemiGround: C.hemiGroundNight.clone().lerp(C.hemiGroundDay, daylight),
-    hemiIntensity: BASE_HEMI * daylight + 0.05,
-    ambientIntensity: BASE_AMBIENT * daylight + 0.03,
-    envIntensity: BASE_ENV * daylight + 0.04,
+    hemiIntensity: BASE_HEMI * daylight + 0.14,
+    ambientIntensity: BASE_AMBIENT * daylight + 0.085,
+    envIntensity: BASE_ENV * daylight + 0.08,
     windowColor: C.windowDay.clone().lerp(C.windowDusk, dusk),
     windowPower: BASE_WINDOW * smoothstep(-1, 8, elevationDeg),
-    lampBoost: 1 + 0.6 * (1 - daylight),
-    lampGlow: BASE_LAMP_GLOW * (0.85 + 0.55 * (1 - daylight)),
+    // 白天吸顶灯只留一点补光，主要明暗交给日光；入夜后恢复到正常亮度
+    lampBoost: 0.3 + 1.9 * (1 - daylight),
+    // 白天顶灯只是白色灯罩，不该像夜里那样发光；入夜后恢复
+    lampGlow: BASE_LAMP_GLOW * (0.08 + 0.92 * (1 - daylight)),
   };
 }
 
-export function createDayNight({ scene, sun, hemi, ambient, sky, daylightLights, ceilingLights, lampMat, ceilMat }) {
+export function createDayNight({
+  scene, sun, hemi, ambient, sky, daylightLights, ceilingLights, lampMat, ceilMat,
+  invalidateShadows,
+}) {
   const listeners = new Set();
   let hour = DEFAULT_HOUR;
   let auto = false;
@@ -121,14 +129,16 @@ export function createDayNight({ scene, sun, hemi, ambient, sky, daylightLights,
 
     for (const l of daylightLights) {
       l.color.copy(s.windowColor);
-      l.intensity = l.userData.basePower * (s.windowPower / BASE_WINDOW);
+      l.intensity = l.userData.off ? 0 : l.userData.basePower * (s.windowPower / BASE_WINDOW);
     }
     for (const l of ceilingLights) {
-      l.intensity = l.userData.basePower * s.lampBoost;
+      l.intensity = l.userData.off ? 0 : l.userData.basePower * s.lampBoost;
     }
     lampMat.emissiveIntensity = s.lampGlow;
     // 吊顶自发光在白天补足漫反射，夜里压低，避免开灯后顶面像白天一样亮
-    ceilMat.emissiveIntensity = 0.14 * (0.3 + 0.7 * s.daylight);
+    ceilMat.emissiveIntensity = 0.2 * (0.55 + 0.45 * s.daylight);
+    // 太阳位置变了，缓存下来的阴影贴图失效
+    invalidateShadows?.();
   }
 
   function emit(force = false) {
@@ -183,5 +193,7 @@ export function createDayNight({ scene, sun, hemi, ambient, sky, daylightLights,
     setAuto,
     update,
     onChange,
+    // 供灯罩开/关后按当前时刻重算亮度
+    refresh: apply,
   };
 }

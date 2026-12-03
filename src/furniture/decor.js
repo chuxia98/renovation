@@ -31,7 +31,7 @@ export function floorLamp() {
   part(g, new THREE.TorusGeometry(0.17, 0.009, 8, 28), MAT.metal, 0, 1.79, 0, Math.PI / 2);
   part(g, new THREE.TorusGeometry(0.24, 0.009, 8, 28), MAT.metal, 0, 1.45, 0, Math.PI / 2);
   part(g, new THREE.SphereGeometry(0.028, 12, 8), MAT.lampWarm, 0, 1.56, 0);
-  const light = new THREE.PointLight(0xffd7a0, 6, 3.6, 2);
+  const light = new THREE.PointLight(0xffd7a0, 2.6, 3.4, 2);
   light.position.set(0, 1.55, 0);
   g.add(light);
   return g;
@@ -49,6 +49,11 @@ const MONSTERA_LEAF_GEO = (() => {
   s.bezierCurveTo(-LEAF_WID * 0.52, LEAF_LEN * 0.38, -LEAF_WID * 0.5, LEAF_LEN * 0.06, 0, 0);
   const geo = new THREE.ShapeGeometry(s, 16);
   const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    // ShapeGeometry 默认把顶点坐标直接当 UV；归一化后叶片贴图才能完整铺满
+    uv.setXY(i, (pos.getX(i) + LEAF_WID / 2) / LEAF_WID, pos.getY(i) / LEAF_LEN);
+  }
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
@@ -61,9 +66,110 @@ const MONSTERA_LEAF_GEO = (() => {
   return geo;
 })();
 
+function makeLeafTexture() {
+  const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
+  if (typeof document === 'undefined' || isJsdom) return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 384;
+  const g = c.getContext?.('2d');
+  if (!g) return null;
+  g.fillStyle = '#eef3e4';
+  g.fillRect(0, 0, 256, 384);
+  const grad = g.createLinearGradient(0, 384, 0, 0);
+  grad.addColorStop(0, 'rgba(172,196,150,0.4)');
+  grad.addColorStop(0.5, 'rgba(214,228,192,0.12)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 384);
+
+  // 主脉与侧脉：亮度略高，配合 bumpMap 形成轻微叶脉起伏
+  g.strokeStyle = 'rgba(248,252,238,0.9)';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(128, 380);
+  g.bezierCurveTo(124, 300, 132, 150, 128, 10);
+  g.stroke();
+  g.lineWidth = 2;
+  for (let i = 0; i < 8; i++) {
+    const y = 336 - i * 38;
+    g.beginPath();
+    g.moveTo(128, y);
+    g.quadraticCurveTo(176, y - 18, 242, y - 34 - i * 2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(128, y);
+    g.quadraticCurveTo(80, y - 18, 14, y - 34 - i * 2);
+    g.stroke();
+  }
+
+  // 叶面斑驳
+  let seed = 913;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = `rgba(150,176,132,${0.03 + rnd() * 0.06})`;
+    g.beginPath();
+    g.ellipse(rnd() * 256, rnd() * 384, 3 + rnd() * 10, 2 + rnd() * 7, rnd() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // 龟背竹的孔洞与裂口：直接擦除，alphaTest 会切出真实空隙
+  g.globalCompositeOperation = 'destination-out';
+  const holes = [
+    [74, 258, 16, 28, -0.22], [182, 258, 16, 28, 0.22],
+    [66, 190, 13, 26, -0.32], [190, 190, 13, 26, 0.32],
+    [80, 122, 10, 22, -0.4], [176, 122, 10, 22, 0.4],
+  ];
+  for (const [x, y, rx, ry, rot] of holes) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  // 边缘裂口
+  for (const [x, y, rx, ry, rot] of [
+    [8, 300, 26, 12, -0.18], [248, 300, 26, 12, 0.18],
+    [4, 212, 24, 10, -0.26], [252, 212, 24, 10, 0.26],
+  ]) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  g.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+const LEAF_TEX = makeLeafTexture();
+
 const LEAF_MATS = [
-  new THREE.MeshStandardMaterial({ color: 0x3f7a45, roughness: 0.68, side: THREE.DoubleSide }),
-  new THREE.MeshStandardMaterial({ color: 0x5d9558, roughness: 0.72, side: THREE.DoubleSide }),
+  new THREE.MeshPhysicalMaterial({
+    color: 0x5f9c60, map: LEAF_TEX || undefined,
+    bumpMap: LEAF_TEX || undefined, bumpScale: 0.0025,
+    alphaTest: LEAF_TEX ? 0.5 : 0,
+    roughness: 0.56, clearcoat: 0.12, clearcoatRoughness: 0.55,
+    side: THREE.DoubleSide,
+  }),
+  new THREE.MeshPhysicalMaterial({
+    color: 0x7cae63, map: LEAF_TEX || undefined,
+    bumpMap: LEAF_TEX || undefined, bumpScale: 0.0025,
+    alphaTest: LEAF_TEX ? 0.5 : 0,
+    roughness: 0.58, clearcoat: 0.1, clearcoatRoughness: 0.6,
+    side: THREE.DoubleSide,
+  }),
 ];
 
 export function plant() {

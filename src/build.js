@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { WALL_H, WALLS, FLOORS, BAYS, SHAFTS, CEILING_LIGHTS, PX_PER_M, BAY_TW, mx, mz } from './plan.js';
 import { createFloorMaterial, createWallMaterial, WALL_TEX_METERS, skyTexture } from './textures.js';
+import { invalidateShadows } from './core/scene.js';
 
 RectAreaLightUniformsLib.init();
 
-const LIGHT_BOOST = 0.16;
 const ROOM_PROBE = 0.45; // 墙面取样点距墙中心线的距离（米）
 
 // 窗洞天光：冷色面光贴窗朝内，只补充窗口附近的漫射光；方向性亮斑仍由太阳阴影负责
 const DAYLIGHT_COLOR = 0xe4edf9;
-const DAYLIGHT_POWER = 3.0;
+const DAYLIGHT_POWER = 1.9;
 
 export function buildApartment(scene, envTexture) {
   const root = new THREE.Group();
@@ -105,9 +105,31 @@ export function buildApartment(scene, envTexture) {
   // ---------- 材质 ----------
 
   const wallMat = createWallMaterial();
+  // 墙脚/墙顶的间接光衰减：没有 GI 时，大面积白墙从地到顶一样亮，
+  // 房间会像没有体积的盒子；这里只压间接光（不压阳光光斑），
+  // 让墙面靠近地面与吊顶的一小段自然变暗
+  wallMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vWallY;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvWallY = (modelMatrix * vec4(transformed, 1.0)).y;'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWallY;')
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        float wallShade = (0.78 + 0.22 * smoothstep(0.0, 0.9, vWallY))
+          * (0.9 + 0.1 * (1.0 - smoothstep(2.35, 2.85, vWallY)));
+        reflectedLight.directDiffuse *= wallShade;
+        reflectedLight.indirectDiffuse *= wallShade;
+        reflectedLight.indirectSpecular *= wallShade;`
+      );
+  };
   // 暖白哑光顶面，靠轻微自发光补足室内漫反射
   const ceilMat = new THREE.MeshStandardMaterial({
-    color: 0xefe9df, roughness: 0.97, emissive: 0xeee6d9, emissiveIntensity: 0.14,
+    color: 0xefe9df, roughness: 0.97, emissive: 0xeee6d9, emissiveIntensity: 0.2,
   });
   // 哑光枪灰窗框
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x353836, roughness: 0.5, metalness: 0.7 });
@@ -117,7 +139,7 @@ export function buildApartment(scene, envTexture) {
   const entryDoorMat = new THREE.MeshStandardMaterial({ color: 0x4a382c, roughness: 0.55 });
   const doorPanelMat = new THREE.MeshStandardMaterial({ color: 0xe3dcd0, roughness: 0.68 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdbe8e8, transparent: true, opacity: 0.12, roughness: 0.03, metalness: 0,
+    color: 0xdbe8e8, transparent: true, opacity: 0.08, roughness: 0.03, metalness: 0,
     ior: 1.52, side: THREE.DoubleSide, depthWrite: false,
   });
   // 顶灯点光源不投影，墙体挡不住别屋的灯，玻璃近镜面会把它们映成一串高光点；
@@ -128,10 +150,75 @@ export function buildApartment(scene, envTexture) {
       '#include <lights_fragment_end>\n\treflectedLight.directSpecular = vec3( 0.0 );'
     );
   };
+  // 阳台薄纱帘：半透明暖白，轻微自发光模拟背光透射
+  const sheerMat = new THREE.MeshStandardMaterial({
+    color: 0xf4ecdd,
+    roughness: 0.94,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.7,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    emissive: 0xfff3e2,
+    emissiveIntensity: 0.3,
+    envMapIntensity: 0.15,
+  });
+  // 卧室凸窗的纱帘再透一点，保留窗景的层次
+  const sheerSoftMat = sheerMat.clone();
+  sheerSoftMat.opacity = 0.26;
+  sheerSoftMat.emissiveIntensity = 0.12;
+  // 阳台两侧落地布帘：略带硬挺的亚麻质感
+  const drapeMat = new THREE.MeshStandardMaterial({
+    color: 0xd8ccb7,
+    roughness: 0.96,
+    metalness: 0,
+    side: THREE.DoubleSide,
+    envMapIntensity: 0.3,
+  });
+
+  // 凸窗洞口挂纱帘：axis='z' 表示帘面在 x=plane 上、沿 z 展开
+  function addBayCurtain(axis, plane, a0, a1, base, top) {
+    const span = a1 - a0;
+    const cols = Math.max(20, Math.round(span / 0.11));
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    for (let i = 0; i <= cols; i++) {
+      const u = i / cols;
+      const a = a0 + u * span;
+      const off = Math.sin(u * Math.PI * 17) * 0.018 + Math.sin(u * Math.PI * 4.4) * 0.006;
+      if (axis === 'z') {
+        pos.push(plane + off, base, a, plane + off, top, a);
+      } else {
+        pos.push(a, base, plane + off, a, top, plane + off);
+      }
+      uv.push(u, 0, u, 1);
+      if (i < cols) {
+        const k = i * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, sheerSoftMat);
+    mesh.renderOrder = 2;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    scene.add(mesh);
+  }
   // 拉丝枪灰五金
   const metalMat = new THREE.MeshStandardMaterial({ color: 0x777b7b, roughness: 0.4, metalness: 0.88 });
   const lampMat = new THREE.MeshStandardMaterial({
-    color: 0x2a2622, emissive: 0xffdfae, emissiveIntensity: 2.2, roughness: 0.5,
+    // 白天是乳白灯罩，只有夜里才靠自发光点亮；
+    // 底色若偏黑，关灯后会在吊顶上留下一个个黑圆洞
+    color: 0xf3eee5, emissive: 0xffdfae, emissiveIntensity: 2.2, roughness: 0.72,
+  });
+  // 点击关灯后的灯罩：保留乳白底色，去掉自发光
+  const lampOffMat = new THREE.MeshStandardMaterial({
+    color: 0xd8d0c2, roughness: 0.82,
   });
 
   // 玻璃/五金保留完整 HDRI 反射，不随室内环境光一起压暗
@@ -151,6 +238,55 @@ export function buildApartment(scene, envTexture) {
     parent.add(mesh);
     return mesh;
   }
+
+  // 墙脚接触阴影：踢脚线/墙面与地板交界处补一层很薄的软阴影，
+  // 否则干净的墙地直角在漫射光下没有任何明暗过渡，房间会显得像一块平板
+  const baseShadowTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.55, '#6a6a6a');
+    grad.addColorStop(1, '#000000');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 4, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.flipY = false;
+    tex.colorSpace = THREE.NoColorSpace;
+    return tex;
+  })();
+  const baseShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x2b211a,
+    alphaMap: baseShadowTex,
+    transparent: true,
+    opacity: 0.4,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+
+  function addBaseShadow(o, c, s, e, side, halfT) {
+    const inner = c + side * halfT;
+    const outer = c + side * (halfT + 0.14);
+    const y = 0.004;
+    const geo = new THREE.BufferGeometry();
+    let pos;
+    if (o === 'v') {
+      pos = [inner, y, s, outer, y, s, inner, y, e, outer, y, e];
+    } else {
+      pos = [s, y, inner, s, y, outer, e, y, inner, e, y, outer];
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 1, 1, 0, 1, 1], 2));
+    geo.setIndex([0, 1, 2, 1, 3, 2]);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, baseShadowMat);
+    mesh.renderOrder = 0;
+    root.add(mesh);
+  }
+
 
   function addCollider(x1, x2, z1, z2) {
     const collider = {
@@ -287,6 +423,16 @@ export function buildApartment(scene, envTexture) {
           ? { axis: 'v', plus: roomAt(c + ROOM_PROBE, smid), minus: roomAt(c - ROOM_PROBE, smid) }
           : { axis: 'h', plus: roomAt(smid, c + ROOM_PROBE), minus: roomAt(smid, c - ROOM_PROBE) };
         wallMeshes.push(mesh);
+        if (y0 < 0.01) {
+          const smid2 = (ss + se) / 2;
+          if (o === 'v') {
+            if (roomAt(c + ROOM_PROBE, smid2)) addBaseShadow('v', c, ss, se, 1, t / 2);
+            if (roomAt(c - ROOM_PROBE, smid2)) addBaseShadow('v', c, ss, se, -1, t / 2);
+          } else {
+            if (roomAt(smid2, c + ROOM_PROBE)) addBaseShadow('h', c, ss, se, 1, t / 2);
+            if (roomAt(smid2, c - ROOM_PROBE)) addBaseShadow('h', c, ss, se, -1, t / 2);
+          }
+        }
         if (isNiche) {
           mesh.userData.niche = { sx: slen, sz: t };
           nicheMeshes.push(mesh);
@@ -349,13 +495,16 @@ export function buildApartment(scene, envTexture) {
         scaleWallUVs(mesh.geometry, sx, h, sz);
         mesh.position.y = h / 2;
       }
+      invalidateShadows();
     },
   };
 
   // 阳台推拉门：可整体拆除留门洞，拆除后隐藏几何并放开碰撞与交互
   const balconyDoor = {
+    refresh: null,
     setPresent(present) {
       for (const s of sliders) s.setPresent(present);
+      balconyDoor.refresh?.();
     },
     setOpening(p) {
       for (const s of sliders) s.setOpening(p);
@@ -547,6 +696,7 @@ export function buildApartment(scene, envTexture) {
         if (record.open) collider.enabled = false;
       },
       update(dt) {
+        if (yaw !== targetYaw) invalidateShadows();
         if (Math.abs(targetYaw - yaw) < 1e-3) {
           if (yaw !== targetYaw) {
             yaw = targetYaw;
@@ -657,22 +807,34 @@ export function buildApartment(scene, envTexture) {
           : Math.max(target, progress - step);
         const eased = progress * progress * (3 - 2 * progress);
         applyProgress(eased);
+        invalidateShadows();
       },
     };
     for (const panel of panels) panel.userData.interact = record;
     interactions.push(record);
 
     sliders.push({
+      axis: o,
+      mid,
+      aperture: null,
+      // 推拉门本身是一层玻璃洞口，拆除后这个洞口就不该再产生天光，
+      // 否则面光在自己的平面上戛然而止，通铺地面会在门线处留下亮度台阶
+      setAperture(light) {
+        this.aperture = light;
+        light.userData.off = !group.visible;
+      },
       setPresent(present) {
         group.visible = present;
         collider.enabled = present;
         record.enabled = present;
+        if (this.aperture) this.aperture.userData.off = !present;
         if (!present) {
           record.open = false;
           target = 0;
           progress = 0;
           applyProgress(0);
         }
+        invalidateShadows();
       },
       setOpening(p) {
         if (group.visible) record.setOpening(p);
@@ -755,6 +917,7 @@ export function buildApartment(scene, envTexture) {
         const cur = group.rotation.y;
         if (Math.abs(target - cur) > 1e-3) {
           group.rotation.y = cur + (target - cur) * Math.min(1, dt * 6);
+          invalidateShadows();
         }
       },
     };
@@ -827,6 +990,8 @@ export function buildApartment(scene, envTexture) {
       const fill = box(fillDepth, fillTop - bay.top, mouth, wallMat,
         (px0 + tw + px1) / 2, (bay.top + fillTop) / 2, mouthMid);
       scaleWallUVs(fill.geometry, fillDepth, fillTop - bay.top, mouth);
+      // 洞口挂纱帘，柔化窗外树景
+      addBayCurtain('z', c + t / 2 + 0.07, zo0 + 0.04, zo1 - 0.04, 0.04, WALL_H - 0.05);
     } else {
       const c = mz(wall.at);
       const outerZ = c + t / 2;
@@ -879,6 +1044,8 @@ export function buildApartment(scene, envTexture) {
       const fill = box(mouth, fillTop - bay.top, fillDepth, wallMat,
         mouthMid, (bay.top + fillTop) / 2, (pz0 + pz1 - tw) / 2);
       scaleWallUVs(fill.geometry, mouth, fillTop - bay.top, fillDepth);
+      // 洞口挂纱帘，柔化窗外树景
+      addBayCurtain('x', c - t / 2 - 0.07, xo0 + 0.04, xo1 - 0.04, 0.04, WALL_H - 0.05);
     }
   }
 
@@ -889,18 +1056,14 @@ export function buildApartment(scene, envTexture) {
   const eastWallX = mx(2034);
   const balconySolid = new THREE.Group();
   const balconyGlass = new THREE.Group();
+  const balconyDrapes = new THREE.Group();
   balconySolid.name = 'balcony-solid';
   balconyGlass.name = 'balcony-glass';
-  root.add(balconySolid, balconyGlass);
-  addBalconyEnclosure(eastWallX, eastWallT);
+  balconyDrapes.name = 'balcony-drapes';
+  root.add(balconySolid, balconyGlass, balconyDrapes);
+  const applyBalconyMode = addBalconyEnclosure(eastWallX, eastWallT);
 
-  const balcony = {
-    setMode(mode) {
-      const solid = mode !== 'glass';
-      balconySolid.visible = solid;
-      balconyGlass.visible = !solid;
-    },
-  };
+  const balcony = { setMode: applyBalconyMode };
 
   // 半封闭阳台：两侧实墙，正面可选 1.3m 实墙 + 上方玻璃，或整面落地玻璃
   function addBalconyEnclosure(eastX, eastT) {
@@ -938,12 +1101,34 @@ export function buildApartment(scene, envTexture) {
     addFrontGlazing(balconySolid, wx0, wx1, southZ, parapetH, top, true);
     addFrontGlazing(balconyGlass, wx0, wx1, southZ, 0.08, top, false);
 
+    // 两侧收拢的落地布帘：中间留出通透窗景，
+    // 整幅纱帘会把窗外压成一片奶白，反而暴露低模树木
+    addDrapePanel(balconyDrapes, wx0 + 0.02, wx0 + 0.6, southZ - 0.1, top - 0.03);
+    addDrapePanel(balconyDrapes, wx1 - 0.6, wx1 - 0.02, southZ - 0.1, top - 0.03);
+
     // 阳台正面整幅玻璃的入室天光
-    addDaylightLight(
+    const frontLight = addDaylightLight(
       (wx0 + wx1) / 2, 2.2, southZ - 0.09,
       (wx0 + wx1) / 2, southZ - 1.2,
       wx1 - wx0, 1.2,
     );
+
+    // 面光必须跟随围护模式：整面落地玻璃时补光要下探到地面，
+    // 否则下部玻璃没有入室天光，通铺地面会在门线处出现亮度断层
+    return (mode) => {
+      const solid = mode !== 'glass';
+      balconySolid.visible = solid;
+      balconyGlass.visible = !solid;
+      if (solid) {
+        frontLight.position.y = 2.2;
+        frontLight.height = 1.2;
+      } else {
+        frontLight.position.y = 1.47;
+        frontLight.height = 2.78;
+      }
+      frontLight.updateMatrixWorld();
+      invalidateShadows();
+    };
 
     function addFrontGlazing(parent, gx0, gx1, z, base, glassTop, transom) {
       const span = gx1 - gx0;
@@ -960,6 +1145,37 @@ export function buildApartment(scene, envTexture) {
         box(0.06, mullionH, 0.06, frameMat, gx0 + (span * i) / n, yMid, z, { parent });
       }
       box(span - 0.12, glassH, 0.014, glassMat, mid, yMid, z, { parent, cast: false, receive: false });
+    }
+
+    // 落地布帘：褶皱靠顶点起伏 + 法线明暗表现
+    function addDrapePanel(parent, dx0, dx1, z, top) {
+      const span = dx1 - dx0;
+      const cols = Math.max(16, Math.round(span / 0.04));
+      const pos = [];
+      const uv = [];
+      const idx = [];
+      for (let i = 0; i <= cols; i++) {
+        const u = i / cols;
+        const x = dx0 + u * span;
+        // 两道不同频率的褶皱，避免规则波浪像窗帘素材贴图
+        const zz = z + Math.sin(u * Math.PI * 15) * 0.022 + Math.sin(u * Math.PI * 4.2) * 0.01;
+        pos.push(x, 0.03, zz, x, top, zz);
+        uv.push(u * 3, 0, u * 3, 1);
+        if (i < cols) {
+          const a = i * 2;
+          idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, drapeMat);
+      mesh.renderOrder = 1;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      parent.add(mesh);
     }
   }
 
@@ -999,6 +1215,7 @@ export function buildApartment(scene, envTexture) {
     light.userData.basePower = DAYLIGHT_POWER;
     scene.add(light);
     daylightLights.push(light);
+    return light;
   }
 
   for (const w of wallsGeo) {
@@ -1010,10 +1227,15 @@ export function buildApartment(scene, envTexture) {
       const mid = (a0 + a1) / 2;
       const yMid = (op.sill + op.top) / 2;
       // 离墙 9cm 放进室内，避免面光与窗框重叠
+      let light;
       if (w.o === 'v') {
-        addDaylightLight(c + op.light * 0.09, yMid, mid, c + op.light * 1.2, mid, a1 - a0, op.top - op.sill);
+        light = addDaylightLight(c + op.light * 0.09, yMid, mid, c + op.light * 1.2, mid, a1 - a0, op.top - op.sill);
       } else {
-        addDaylightLight(mid, yMid, c + op.light * 0.09, mid, c + op.light * 1.2, a1 - a0, op.top - op.sill);
+        light = addDaylightLight(mid, yMid, c + op.light * 0.09, mid, c + op.light * 1.2, a1 - a0, op.top - op.sill);
+      }
+      if (op.kind === 'slider') {
+        const door = sliders.find((s) => s.axis === w.o && Math.abs(s.mid - mid) < 1e-3);
+        door?.setAperture(light);
       }
     }
   }
@@ -1025,16 +1247,47 @@ export function buildApartment(scene, envTexture) {
     disc.position.set(l.x, WALL_H - 0.002, l.z);
     root.add(disc);
 
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.012, 8, 32), metalMat);
+    // 灯圈用与门套同色的浅色收边，深色金属圈在亮吊顶上会变成黑圈
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.009, 8, 32), doorFrameMat);
     ring.rotation.x = Math.PI / 2;
     ring.position.set(l.x, WALL_H - 0.01, l.z);
     root.add(ring);
 
-    const light = new THREE.PointLight(0xffe9cc, l.power * LIGHT_BOOST, 8.5, 2);
-    light.position.set(l.x, WALL_H - 0.28, l.z);
-    light.userData.basePower = l.power * LIGHT_BOOST;
+    // 筒灯用朝下的 SpotLight：PointLight 贴着吊顶会把顶面打出一圈死白，
+    // 换成有方向的锥形光后，天花保持干净，墙面/地面出现真实的灯下光斑
+    const light = new THREE.SpotLight(0xffe9cc, l.power * 0.12, 9.5, 1.15, 0.9, 2);
+    light.position.set(l.x, WALL_H - 0.06, l.z);
+    light.target.position.set(l.x, 0, l.z);
+    light.userData.basePower = l.power * 0.12;
     scene.add(light);
+    scene.add(light.target);
     ceilingLights.push(light);
+
+    // 极弱的向上补光：模拟灯罩向吊顶的反射，夜里顶面不会变成黑洞
+    const bounce = new THREE.PointLight(0xffe3c0, l.power * 0.018, 3.0, 2);
+    bounce.position.set(l.x, WALL_H - 0.09, l.z);
+    bounce.userData.basePower = l.power * 0.018;
+    scene.add(bounce);
+    ceilingLights.push(bounce);
+
+    // 点击灯罩开/关：连同筒灯与顶部反弹光一起熄灭，灯罩换回不自发的材质
+    const lampRecord = {
+      kind: 'light',
+      enabled: true,
+      on: true,
+      roots: [disc, ring],
+      toggle() {
+        lampRecord.on = !lampRecord.on;
+        disc.material = lampRecord.on ? lampMat : lampOffMat;
+        light.userData.off = !lampRecord.on;
+        bounce.userData.off = !lampRecord.on;
+        lampRecord.refresh?.();
+      },
+      update() {},
+    };
+    disc.userData.interact = lampRecord;
+    ring.userData.interact = lampRecord;
+    interactions.push(lampRecord);
   }
 
   // ---------- 室外 ----------
@@ -1045,9 +1298,51 @@ export function buildApartment(scene, envTexture) {
   );
   scene.add(sky);
 
+  // 草地：细密的色斑与草叶，避免窗外是一整块纯绿色平面
+  const groundTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#75836a';
+    g.fillRect(0, 0, 256, 256);
+    let seed = 4177;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 420; i++) {
+      const x = rnd() * 256;
+      const y = rnd() * 256;
+      const r = 3 + rnd() * 22;
+      const shades = ['#6b7a60', '#7f8d70', '#8b977c', '#64725a', '#8f9278'];
+      g.fillStyle = shades[Math.floor(rnd() * shades.length)];
+      g.globalAlpha = 0.12 + rnd() * 0.2;
+      g.beginPath();
+      g.ellipse(x, y, r, r * (0.5 + rnd() * 0.5), rnd() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    for (let i = 0; i < 2600; i++) {
+      const x = rnd() * 256;
+      const y = rnd() * 256;
+      g.strokeStyle = rnd() > 0.5 ? 'rgba(96,110,84,0.5)' : 'rgba(146,153,126,0.45)';
+      g.lineWidth = 0.6 + rnd() * 0.6;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (rnd() - 0.5) * 1.6, y - 1.5 - rnd() * 2.5);
+      g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(60, 60);
+    tex.anisotropy = 8;
+    return tex;
+  })();
+
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(240, 240),
-    new THREE.MeshStandardMaterial({ color: 0x6f7d65, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.09;
@@ -1057,35 +1352,70 @@ export function buildApartment(scene, envTexture) {
   // ---------- 室外景观 ----------
 
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4634, roughness: 1 });
-  const leafMats = [0x4f7a45, 0x5f8a4e, 0x6d9458].map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }),
+  const leafMats = [0x3f6b38, 0x4b7a40, 0x578a49, 0x629254].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.94 }),
   );
+  // 树冠用同一团不规则几何体：按顶点位置做确定性扰动，
+  // 共享顶点位移一致不会裂开，轮廓也不再是完美的球
+  function leafBlobGeometry(radius) {
+    const geo = new THREE.IcosahedronGeometry(radius, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const n = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
+      const f = 0.86 + (n - Math.floor(n)) * 0.28;
+      pos.setXYZ(i, x * f, y * f, z * f);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
   const treeSpots = [
     [-6.5, 1.5, 1.2], [-8.0, 5.0, 1.35], [-6.8, 9.0, 1.1], [-7.5, 12.5, 1.25],
     [-4.0, 16.0, 1.0], [2.0, 17.0, 1.2], [6.0, 18.5, 1.3], [10.5, 17.5, 1.0],
     [15.5, 12.0, 1.25], [16.0, 7.5, 1.15], [15.0, 3.0, 1.0], [-1.0, -7.0, 1.1],
     [4.0, -8.0, 0.95], [9.0, -7.5, 1.2], [16.0, -3.0, 1.05],
+    [-13.0, 23.0, 1.5], [1.5, 27.0, 1.7], [12.0, 26.0, 1.6], [21.0, 18.0, 1.45],
+    [-18.0, 15.0, 1.4], [-20.0, 3.0, 1.5], [19.0, -2.0, 1.4], [7.0, -14.0, 1.45],
   ];
 
   for (const [x, z, s] of treeSpots) {
     const tg = new THREE.Group();
     tg.position.set(x, -0.09, z);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.15 * s, 2.4 * s, 8), trunkMat);
-    trunk.position.y = 1.2 * s;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.16 * s, 2.5 * s, 8), trunkMat);
+    trunk.position.y = 1.25 * s;
     trunk.castShadow = true;
     tg.add(trunk);
+    // 一团 TreeGroup：外围小团打散轮廓，中心保留大团压住树干
     const blobs = [
-      [0, 2.9, 0, 0.85],
-      [0.52, 2.5, 0.2, 0.56],
-      [-0.48, 2.55, -0.2, 0.54],
-      [0.08, 3.45, -0.1, 0.52],
+      [0, 2.75, 0, 0.88],
+      [0.55, 2.5, 0.22, 0.58],
+      [-0.52, 2.45, -0.22, 0.6],
+      [0.08, 3.25, -0.08, 0.66],
+      [0.32, 2.0, 0.4, 0.47],
+      [-0.34, 2.05, -0.42, 0.5],
+      [0.62, 2.95, -0.18, 0.43],
+      [-0.58, 3.0, 0.22, 0.45],
+      [0.05, 1.85, 0.08, 0.42],
     ];
     blobs.forEach(([bx, by, bz, br], i) => {
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(br * s, 12, 9), leafMats[i % leafMats.length]);
+      const leaf = new THREE.Mesh(leafBlobGeometry(br * s), leafMats[i % leafMats.length]);
       leaf.position.set(bx * s, by * s, bz * s);
       leaf.castShadow = true;
       tg.add(leaf);
     });
+    // 树脚灌木，挡住树干与地面的生硬交线
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + x;
+      const bush = new THREE.Mesh(
+        new THREE.SphereGeometry((0.3 + (i % 2) * 0.1) * s, 8, 6),
+        leafMats[(i + 1) % leafMats.length],
+      );
+      bush.position.set(Math.cos(a) * 0.45 * s, 0.28 * s, Math.sin(a) * 0.4 * s);
+      bush.castShadow = true;
+      tg.add(bush);
+    }
     scene.add(tg);
   }
 
@@ -1131,6 +1461,7 @@ export function buildApartment(scene, envTexture) {
       set(on) {
         ventGroup.visible = on;
         if (ventInfill) ventInfill.visible = !on;
+        invalidateShadows();
       },
     },
   };

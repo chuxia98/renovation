@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { part, MAT, B, RB, CYL, LATHE, tube, taperBox, ovalGeo } from './core.js';
+import { part, MAT, B, RB, CYL, LATHE, tube, ovalGeo } from './core.js';
 
 // ---------- 厨卫 ----------
 
@@ -9,20 +9,37 @@ export function fridge() {
   const W = 0.7;
   const D = 0.65;
   const H = 1.85;
-  part(g, RB(W, H, D, 0.035), MAT.appliance, 0, H / 2, 0);
-  const fz = D / 2 + 0.005;
-  // 微凸的冷藏/冷冻门板，中间只留一道柔和的收口
-  part(g, RB(W - 0.02, 0.81, 0.028, 0.014), MAT.appliance, 0, 1.385, fz);
-  part(g, RB(W - 0.02, 0.89, 0.028, 0.014), MAT.appliance, 0, 0.555, fz);
-  part(g, B(W - 0.06, 0.006, 0.006), MAT.recess, 0, 0.978, fz + 0.014);
-  // 竖向长把手（左侧），哑光不锈钢配短支脚
-  part(g, CYL(0.011, 0.011, 0.4, 12), MAT.steelBrushed, -W / 2 + 0.105, 1.2, fz + 0.034);
-  part(g, CYL(0.011, 0.011, 0.36, 12), MAT.steelBrushed, -W / 2 + 0.105, 0.65, fz + 0.034);
-  for (const y of [1.01, 1.39, 0.48, 0.82]) {
-    part(g, CYL(0.007, 0.007, 0.034, 8), MAT.steelBrushed, -W / 2 + 0.105, y, fz + 0.017, Math.PI / 2);
+  const fz = D / 2;
+  // 一体式箱体，分件靠 4mm 工艺缝，不靠凸出的长把手
+  part(g, RB(W, H, D, 0.03), MAT.appliance, 0, H / 2, 0);
+
+  const dw = W - 0.014;
+  const gap = 0.005;
+  const seamY = 0.955;
+  const upperH = H - gap - seamY - 0.012;
+  const lowerH = seamY - gap - 0.012;
+  part(g, RB(dw, upperH, 0.02, 0.006), MAT.appliance, 0, seamY + gap + upperH / 2, fz + 0.008);
+  part(g, RB(dw, lowerH, 0.02, 0.006), MAT.appliance, 0, 0.012 + lowerH / 2, fz + 0.008);
+  // 门缝暗槽，避免上下两扇门糊成一块白板
+  part(g, B(dw - 0.004, gap * 1.4, 0.006), MAT.shadow, 0, seamY, fz + 0.012);
+
+  // 左右隐藏式竖把手：门板边缘的浅槽 + 槽内不锈钢条，接近对开门冰箱的做法
+  for (const s of [-1, 1]) {
+    const x = s * (W / 2 - 0.028);
+    for (const [y0, h] of [[seamY + gap, upperH], [0.012, lowerH]]) {
+      part(g, B(0.016, h - 0.06, 0.012), MAT.shadow, x, y0 + h / 2, fz + 0.018);
+      part(g, B(0.006, h - 0.1, 0.004), MAT.steelBrushed, x - s * 0.003, y0 + h / 2, fz + 0.024);
+    }
   }
+
+  // 右上门顶部的黑色触控面板与三颗状态点
+  part(g, RB(0.2, 0.06, 0.006, 0.003), MAT.blackGlass, 0.13, H - 0.075, fz + 0.02);
+  for (let i = 0; i < 3; i++) {
+    part(g, B(0.006, 0.006, 0.002), MAT.standbyLed, 0.06 + i * 0.03, H - 0.075, fz + 0.024);
+  }
+
   // 底部散热格栅与调平脚
-  for (let i = 0; i < 5; i++) part(g, B(0.3, 0.008, 0.014), MAT.metal, 0, 0.085 + i * 0.018, fz + 0.008);
+  for (let i = 0; i < 5; i++) part(g, B(0.3, 0.008, 0.014), MAT.metal, 0, 0.055 + i * 0.014, fz + 0.004);
   for (const x of [-W / 2 + 0.07, W / 2 - 0.07]) {
     for (const z of [-D / 2 + 0.07, D / 2 - 0.07]) part(g, CYL(0.016, 0.016, 0.045, 8), MAT.black, x, 0.022, z);
   }
@@ -108,15 +125,23 @@ export function counter() {
   // 整面石英石防溅板
   part(g, RB(W + 0.02, 0.55, 0.02, 0.006), MAT.stoneTop, 0, 1.175, -0.3);
 
-  // 油烟机：锥形罩 + 烟道 + 暖光灯
-  part(g, taperBox(0.3, 0.24, 0.62, 0.46, 0.18), MAT.steelBrushed, cx, 1.71, -0.06);
-  part(g, B(0.62, 0.022, 0.46), MAT.steelBrushed, cx, 1.615, -0.06);
-  part(g, B(0.24, 1.02, 0.22), MAT.steelBrushed, cx, 2.32, -0.14);
-  part(g, B(0.34, 0.02, 0.3), MAT.steelBrushed, cx, 2.84, -0.14);
-  part(g, B(0.18, 0.035, 0.01), MAT.black, cx, 1.705, 0.172);
-  for (const dx of [-0.13, 0.13]) {
-    part(g, CYL(0.036, 0.036, 0.012, 16), MAT.lampWarm, cx + dx, 1.603, -0.06);
+  // 油烟机：顶侧双吸的 T 形机身（方太/老板这类现款），
+  // 薄不锈钢顶罩 + 前倾黑玻璃挡烟板 + 细烟道，替换老式锥形罩
+  part(g, RB(0.88, 0.06, 0.44, 0.015), MAT.steelBrushed, cx, 1.7, -0.07);
+  part(g, RB(0.64, 0.3, 0.012, 0.004), MAT.blackGlass, cx, 1.855, 0.105, -0.16);
+  part(g, B(0.64, 0.012, 0.016), MAT.steelBrushed, cx, 2.0, 0.083);
+  // 玻璃板上的触控条
+  part(g, B(0.18, 0.026, 0.004), MAT.bezel, cx, 1.785, 0.121, -0.16);
+  for (let i = 0; i < 3; i++) {
+    part(g, B(0.008, 0.008, 0.002), MAT.metal, cx - 0.045 + i * 0.045, 1.785, 0.125, -0.16);
   }
+  part(g, RB(0.26, 0.9, 0.22, 0.01), MAT.steelBrushed, cx, 2.18, -0.12);
+  part(g, RB(0.34, 0.02, 0.3, 0.006), MAT.steelBrushed, cx, 2.635, -0.12);
+  // 底部照明与集油槽
+  for (const dx of [-0.18, 0.18]) {
+    part(g, B(0.1, 0.006, 0.05), MAT.lampWarm, cx + dx, 1.668, -0.02);
+  }
+  part(g, B(0.5, 0.012, 0.02), MAT.recess, cx, 1.664, -0.25);
 
   // 靠墙斜放的木砧板与台面小水壶
   part(g, RB(0.34, 0.46, 0.018, 0.01), MAT.oak, -0.03, 1.13, -0.272, -0.1);

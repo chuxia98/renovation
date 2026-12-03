@@ -23,7 +23,7 @@ const BASE_ITEMS = [
   { t: 'rug', v: '', x: 7.3, z: 7.2, r: 0 },
   { t: 'sofa', v: 'corner', x: 6.5, z: 7.35, r: 90 },
   { t: 'coffee', v: 'round', x: 7.55, z: 7.2, r: 0 },
-  { t: 'armchair', v: 'rattan', x: 7.45, z: 5.85, r: 0 },
+  { t: 'armchair', v: 'shell', x: 7.45, z: 5.85, r: 0 },
   { t: 'tv', v: 'long', x: 8.85, z: 7.2, r: 270 },
   { t: 'plant', v: '', x: 8.85, z: 8.9, r: 0 },
   { t: 'lamp', v: '', x: 5.75, z: 8.75, r: 0 },
@@ -68,12 +68,56 @@ const FULL_ITEMS = [
   { t: 'coffee', v: 'round', x: 7.0, z: 7.5, r: 0 },
   { t: 'rug', v: '', x: 7.0, z: 7.4, r: 0 },
   { t: 'tv', v: 'long', x: 9.0, z: 7.5, r: 270 },
-  { t: 'armchair', v: 'rattan', x: 7.55, z: 6.0, r: 0 },
+  { t: 'armchair', v: 'shell', x: 7.55, z: 6.0, r: 0 },
   { t: 'lamp', v: '', x: 6.0, z: 8.9, r: 0 },
   { t: 'plant', v: '', x: 8.9, z: 5.0, r: 0 },
   // 阳台
   { t: 'armchair', v: 'rattan', x: 6.3, z: 10.4, r: 90 },
   { t: 'coffee', v: 'round', x: 7.5, z: 10.4, r: 0 },
+  { t: 'plant', v: '', x: 8.9, z: 10.8, r: 0 },
+  // 主卧
+  { t: 'bed', v: 'upholstered', x: 2.64, z: 9.2, r: 90 },
+  { t: 'nightstand', v: 'drawer', x: 1.83, z: 8.05, r: 90 },
+  { t: 'nightstand', v: 'drawer', x: 1.83, z: 10.35, r: 90 },
+  { t: 'wardrobe', v: 'slat', x: 4.87, z: 9.0, r: 270 },
+  { t: 'plant', v: '', x: 4.55, z: 10.55, r: 0 },
+  { t: 'shelf', v: 'cabinet', x: 3.58, z: 6.9, r: 270 },
+  // 北次卧
+  { t: 'singlebed', v: 'wood', x: 0.82, z: 3.04, r: 0 },
+  { t: 'desk', v: 'legs', x: 2.2, z: 2.36, r: 0 },
+  { t: 'chair', v: 'wood', x: 2.2, z: 3.1, r: 180 },
+  { t: 'shelf', v: 'open', x: 1.9, z: 4.398, r: 180 },
+  // 南次卧
+  { t: 'singlebed', v: 'wood', x: 0.82, z: 5.723, r: 0 },
+  { t: 'wardrobe', v: 'flat', x: 1.02, z: 7.197, r: 0 },
+  { t: 'desk', v: 'legs', x: 2.968, z: 6.2, r: 270 },
+  { t: 'chair', v: 'wood', x: 2.25, z: 6.2, r: 90 },
+];
+
+// 视频同款：亮面白砖通铺、纯白墙面、橄榄绿三人位，客餐厅保持空旷
+const VIDEO_ITEMS = [
+  // 玄关
+  { t: 'shelf', v: 'cabinet', x: 9.06, z: 2.0, r: 270 },
+  // 厨房
+  { t: 'counter', v: '', x: 6.32, z: 0.53, r: 0 },
+  { t: 'fridge', v: '', x: 7.30, z: 1.55, r: 270 },
+  // 卫生间
+  { t: 'shower', v: '', x: 4.70, z: 2.50, r: 0 },
+  { t: 'toilet', v: 'standard', x: 4.81, z: 3.20, r: 270 },
+  // 走廊洗手区
+  { t: 'washbasin', v: '', x: 4.90, z: 4.10, r: 270 },
+  // 餐厅：白岩板长桌 + 浅色软包餐椅
+  { t: 'dining', v: 'white', x: 7.3, z: 4.7, r: 0 },
+  { t: 'chair', v: 'fabric', x: 6.35, z: 4.7, r: 90 },
+  { t: 'chair', v: 'fabric', x: 8.25, z: 4.7, r: 270 },
+  { t: 'chair', v: 'fabric', x: 7.3, z: 3.82, r: 0 },
+  { t: 'chair', v: 'fabric', x: 7.3, z: 5.58, r: 180 },
+  { t: 'shelf', v: 'cabinet', x: 9.06, z: 3.4, r: 270 },
+  // 客厅：橄榄绿三人位 + 白色悬浮电视柜，不铺地毯、不放茶几
+  { t: 'sofa', v: 'wide', x: 5.89, z: 7.5, r: 90 },
+  { t: 'tv', v: 'storage', x: 9.0, z: 7.5, r: 270 },
+  { t: 'plant', v: '', x: 8.95, z: 8.75, r: 0 },
+  // 阳台
   { t: 'plant', v: '', x: 8.9, z: 10.8, r: 0 },
   // 主卧
   { t: 'bed', v: 'upholstered', x: 2.64, z: 9.2, r: 90 },
@@ -118,7 +162,41 @@ function themeStyle(opt) {
   return s;
 }
 
+// 视频硬装：客餐厨走廊通铺 750×1500 亮面白砖，卧室浅木地板，墙面纯白
+function videoStyle() {
+  const s = defaultStyle();
+  s.floorLay.mode = 'room';
+  const tile = { kind: 'tile', color: '#f0efeb', w: 0.75, d: 1.5, gloss: 1 };
+  const wall = '#f7f6f3';
+  for (const id of ['living', 'entry', 'corridor', 'kitchen']) {
+    s[id].floor = { ...tile };
+    s[id].wall = { finish: 'paint', color: wall };
+  }
+  s.porch.floor = { ...tile };
+  s.porch.wall = { finish: 'paint', color: wall };
+  s.bath.floor = { kind: 'tile', color: '#f1f0ec', w: 0.4, d: 0.4, gloss: 0.35 };
+  s.bath.wall = { finish: 'paint', color: wall };
+  s.balcony.floor = { kind: 'tile', color: '#f0efeb', w: 0.75, d: 1.5, gloss: 0.7 };
+  s.balcony.wall = { finish: 'paint', color: wall };
+  s.balcony.enclosure = 'glass';
+  s.balcony.door = false;
+  for (const id of ['master', 'bedUpper', 'bedLower']) {
+    s[id].floor = { kind: 'wood', color: '#c9b394', size: 0.18 };
+    s[id].wall = { finish: 'paint', color: '#f5f3ee' };
+  }
+  s.sliderOpening = 1;
+  s.livingIncludesBalcony = true;
+  s.nicheWall = { semi: true, height: 1.3 };
+  return s;
+}
+
 const STYLE_SCHEMES = [
+  {
+    id: 'theme-video',
+    nameKey: 'scheme.themeVideo',
+    items: VIDEO_ITEMS,
+    style: videoStyle(),
+  },
   {
     id: 'theme-full-oak',
     nameKey: 'scheme.themeFullOak',

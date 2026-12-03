@@ -7,7 +7,7 @@ import {
 import {
   coffeeRect, coffeeRound, coffeeNesting,
   tvStorage, tvFloating, tvLong,
-  diningRect, diningRoundLegs, diningRound, diningOval,
+  diningRect, diningWhite, diningRoundLegs, diningRound, diningOval,
   deskLegs, deskPedestal,
   bookshelfOpen, bookshelfLadder, bookshelfCabinet,
 } from './tables.js';
@@ -19,6 +19,10 @@ import {
 import { fridge, counter, toiletStandard, toiletSmart, toiletWall, washbasin, shower } from './kitchenBath.js';
 import { rug, floorLamp, plant } from './decor.js';
 import { contactShadow } from './core.js';
+import { scanFurniture } from '../models.js';
+
+// 扫描模型未加载（离线测试/加载失败）时回落到原程序化款式
+const scan = (key, fallback) => () => scanFurniture(key) ?? fallback();
 
 const V = (id, w, d, build) => ({ id, w, d, build });
 const bedVariants = (w, l) => [
@@ -34,13 +38,14 @@ export const CATALOG = [
       V('straight', 2.1, 1.0, () => sofaStraight(2.1, 2)),
       V('corner', 2.6, 1.7, sofaCorner),
       V('loveseat', 1.6, 0.76, () => sofaStraight(1.6, 1)),
+      V('wide', 2.65, 1.0, () => sofaStraight(2.65, 3)),
     ],
   },
   {
     id: 'armchair',
     variants: [
       V('lounge', 0.85, 1.0, armchairLounge),
-      V('shell', 0.8, 0.56, armchairShell),
+      V('shell', 0.78, 0.94, scan('armchair', armchairShell)),
       V('rattan', 0.76, 0.74, armchairRattan),
     ],
   },
@@ -48,7 +53,7 @@ export const CATALOG = [
     id: 'coffee',
     variants: [
       V('rect', 1.1, 0.55, coffeeRect),
-      V('round', 0.9, 0.9, coffeeRound),
+      V('round', 1.15, 1.15, scan('coffeeRound', coffeeRound)),
       V('nesting', 1.2, 0.9, coffeeNesting),
     ],
   },
@@ -65,6 +70,7 @@ export const CATALOG = [
     id: 'dining',
     variants: [
       V('rect', 1.4, 0.85, diningRect),
+      V('white', 1.4, 0.85, diningWhite),
       V('round', 1.1, 1.1, diningRoundLegs),
       V('pedestal', 1.1, 1.1, diningRound),
       V('oval', 1.5, 0.9, diningOval),
@@ -83,7 +89,7 @@ export const CATALOG = [
   {
     id: 'nightstand',
     variants: [
-      V('drawer', 0.45, 0.4, nightstandDrawer),
+      V('drawer', 0.5, 0.41, scan('sideTable', nightstandDrawer)),
       V('round', 0.44, 0.44, nightstandRound),
       V('open', 0.45, 0.38, nightstandOpen),
     ],

@@ -74,10 +74,25 @@ function fail() {
   errorHandler?.();
 }
 
+// 按扩展名区分 HLS 与渐进式视频（mp4/webm 等）
+function isHlsSource(src) {
+  try {
+    return new URL(src, document.baseURI).pathname.toLowerCase().endsWith('.m3u8');
+  } catch {
+    return /\.m3u8(?:[?#]|$)/i.test(src);
+  }
+}
+
 async function startPlayback() {
   stopPlayback();
   const token = loadToken;
   try {
+    // mp4/webm 直接交给 <video>，不加载 hls.js
+    if (!isHlsSource(url)) {
+      video.src = url;
+      await video.play();
+      return;
+    }
     const { default: Hls } = await import('hls.js');
     if (token !== loadToken || !enabled) return;
     if (Hls.isSupported()) {

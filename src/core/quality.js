@@ -23,7 +23,9 @@ function stored() {
   }
 }
 
-export function createQuality({ renderer, composer, sun, updateFxaaResolution }) {
+export function createQuality({
+  renderer, composer, sun, updateFxaaResolution, bloom, resizeBloom, invalidateShadows,
+}) {
   const saved = stored();
   let level = QUALITY_PRESETS[saved] ? saved : detect();
 
@@ -38,7 +40,10 @@ export function createQuality({ renderer, composer, sun, updateFxaaResolution })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.dpr));
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
+    resizeBloom?.();
     updateFxaaResolution();
+    // 流畅档关掉泛光，省一半全屏采样
+    if (bloom) bloom.enabled = level !== 'low';
     if (sun) {
       sun.shadow.mapSize.set(preset.shadow, preset.shadow);
       sun.shadow.radius = preset.radius;
@@ -47,7 +52,8 @@ export function createQuality({ renderer, composer, sun, updateFxaaResolution })
         sun.shadow.map.dispose();
         sun.shadow.map = null;
       }
-      sun.shadow.needsUpdate = true;
+      // 阴影贴图改为手动刷新：换档后必须标脏，否则会一直复用旧尺寸的贴图
+      invalidateShadows?.();
     }
   }
 

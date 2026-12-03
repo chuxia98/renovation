@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { part, MAT, B, RB, CYL, LATHE, BOOK_MATS, ovalGeo, tube, framedArt, centerpiece, placeSetting } from './core.js';
+import { scanFurniture } from '../models.js';
 
 export function coffeeRect() {
   const g = new THREE.Group();
@@ -45,35 +46,62 @@ export function coffeeNesting() {
   return g;
 }
 
-function tvScreenGeometry(w = 1.24, h = 0.67) {
-  const geo = new THREE.PlaneGeometry(w, h, 24, 12);
-  const uv = geo.attributes.uv;
-  const colors = new Float32Array(uv.count * 3);
-  for (let i = 0; i < uv.count; i++) {
-    const u = uv.getX(i);
-    const v = uv.getY(i);
-    // 斜向柔光带，模拟熄屏面板对室内光线的反射
-    const d = (u - 0.62) + (v - 0.72) * 0.55;
-    const streak = Math.exp(-(d * d) / (2 * 0.07 * 0.07));
-    const echo = Math.exp(-((d + 0.52) * (d + 0.52)) / (2 * 0.1 * 0.1));
-    const val = Math.min(1, 0.012 + streak * 0.72 + echo * 0.22 + v * 0.03);
-    colors[i * 3] = val * 0.92;
-    colors[i * 3 + 1] = val * 0.96;
-    colors[i * 3 + 2] = val;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+// 电视脚：贴近两侧的金属刀片脚（小米/TCL 这类窄边框机型的常见做法），
+// 从侧面看是前低后高的楔形，比一根圆柱或两块方盒更像量产件
+function tvFootGeo() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.105, 0);
+  s.lineTo(0.105, 0);
+  s.lineTo(0.072, 0.012);
+  s.lineTo(0.016, 0.108);
+  s.lineTo(-0.016, 0.108);
+  s.lineTo(-0.072, 0.012);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.012, bevelEnabled: true, bevelThickness: 0.0018, bevelSize: 0.0015, bevelSegments: 2,
+  });
+  geo.rotateY(Math.PI / 2); // 形状的 X（前后）转到 Z，挤出方向变成厚度
+  geo.translate(-0.006, 0, 0);
   return geo;
 }
 
 function addTv(g, y, width = 1.32) {
-  const h = +(width * 0.568).toFixed(3);
-  part(g, B(width * 0.32, 0.02, 0.2), MAT.black, 0, y + 0.01, -0.02);
-  part(g, B(0.07, 0.12, 0.05), MAT.black, 0, y + 0.07, -0.05);
-  part(g, B(width, h, 0.045), MAT.bezel, 0, y + 0.12 + h / 2, 0);
-  const screen = part(g, tvScreenGeometry(width * 0.94, h * 0.9), MAT.screen, 0, y + 0.12 + h / 2, 0.0335);
+  const h = +(width * 0.5625).toFixed(3);
+  const bottom = y + 0.1;
+  const cy = bottom + h / 2;
+  const d = 0.028;
+  const front = d / 2;
+
+  // 双脚落地，再通过短支架接到面板底部
+  for (const s of [-1, 1]) {
+    part(g, tvFootGeo(), MAT.tvStand, s * width * 0.34, y, 0);
+    part(g, B(0.05, 0.05, 0.03), MAT.tvBody, s * width * 0.34, bottom - 0.01, -0.004);
+  }
+
+  // 超薄背壳 + 中部电子仓凸起，避免整机像一块等厚黑板
+  part(g, RB(width - 0.006, h - 0.006, d, 0.004), MAT.tvBody, 0, cy, 0);
+  part(g, RB(width * 0.72, h * 0.54, 0.026, 0.012), MAT.tvBody, 0, cy - h * 0.05, -front - 0.007);
+
+  // 四边极窄金属前框：2mm 可视边，屏幕比框再缩 1mm 形成微小凹槽
+  const fr = 0.0045;
+  const fz = front + 0.002;
+  part(g, B(width, fr, 0.008), MAT.tvFrame, 0, cy + h / 2 - fr / 2, fz);
+  part(g, B(width, fr, 0.008), MAT.tvFrame, 0, cy - h / 2 + fr / 2, fz);
+  part(g, B(fr, h - fr * 2, 0.008), MAT.tvFrame, -width / 2 + fr / 2, cy, fz);
+  part(g, B(fr, h - fr * 2, 0.008), MAT.tvFrame, width / 2 - fr / 2, cy, fz);
+
+  const screen = part(
+    g,
+    new THREE.PlaneGeometry(width - fr * 2 - 0.002, h - fr * 2 - 0.002),
+    MAT.screen,
+    0, cy, front + 0.005,
+  );
   // 电视直播开启时由 tvPlayer 把屏幕材质换成 VideoTexture
   screen.userData.tvScreen = true;
   screen.userData.tvScreenOff = MAT.screen;
+
+  // 待机指示灯：真实电视熄屏时唯一的亮点
+  part(g, new THREE.SphereGeometry(0.0016, 8, 6), MAT.standbyLed, width / 2 - 0.026, bottom + 0.006, front + 0.007);
 }
 
 export function tvStorage() {
@@ -114,6 +142,19 @@ export function tvFloating() {
 
 export function tvLong() {
   const g = new THREE.Group();
+  // 扫描柜体只含柜子，电视、挂画与台面陈设仍按原来的布局补上
+  const scan = scanFurniture('tvCabinet');
+  if (scan) {
+    addTv(scan, 0.675, 1.56);
+    part(scan, CYL(0.05, 0.06, 0.18, 16), MAT.ceramic, -1.02, 0.76, 0);
+    for (let i = 0; i < 3; i++) {
+      part(scan, B(0.2, 0.03, 0.14), BOOK_MATS[i], 1.0, 0.69 + i * 0.03, 0);
+    }
+    const art = framedArt(1.2, 0.64, 0);
+    art.position.set(0, 2.0, -0.255);
+    scan.add(art);
+    return scan;
+  }
   for (const x of [-1.1, 1.1]) {
     for (const z of [-0.13, 0.13]) part(g, CYL(0.016, 0.02, 0.06, 8), MAT.black, x, 0.03, z);
   }
@@ -143,6 +184,23 @@ export function diningRect() {
   for (const x of [-0.6, 0.6]) {
     for (const z of [-0.33, 0.33]) {
       const leg = part(g, CYL(0.031, 0.021, 0.71, 12), MAT.walnut, x, 0.355, z);
+      leg.rotation.z = x > 0 ? -0.035 : 0.035;
+      leg.rotation.x = z > 0 ? 0.035 : -0.035;
+    }
+  }
+  centerpiece(g, 0.7625);
+  return g;
+}
+
+// 视频里的白色岩板长桌：亮白台面 + 浅橡木斜腿
+export function diningWhite() {
+  const g = new THREE.Group();
+  part(g, RB(1.4, 0.055, 0.85, 0.022), MAT.stoneTop, 0, 0.735, 0);
+  part(g, RB(1.32, 0.03, 0.77, 0.01), MAT.paleWood, 0, 0.695, 0);
+  part(g, RB(1.28, 0.085, 0.7, 0.012), MAT.paleWood, 0, 0.652, 0);
+  for (const x of [-0.6, 0.6]) {
+    for (const z of [-0.33, 0.33]) {
+      const leg = part(g, CYL(0.03, 0.021, 0.71, 12), MAT.paleWood, x, 0.355, z);
       leg.rotation.z = x > 0 ? -0.035 : 0.035;
       leg.rotation.x = z > 0 ? 0.035 : -0.035;
     }

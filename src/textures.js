@@ -16,7 +16,7 @@ export const FLOOR_DEFAULTS = {
   stone: { color: '#a9a49b', w: 0.8, d: 0.8 },
 };
 
-export const WALL_DEFAULT = { finish: 'paint', color: '#efeae2' };
+export const WALL_DEFAULT = { finish: 'paint', color: '#f1e9dc' };
 
 const canvasCache = new Map();
 
@@ -546,19 +546,29 @@ function cachedRelief(key, build) {
   return entry;
 }
 
-// 暖现代风格以哑光、柔光为主，避免高亮镜面反射
+// 默认暖现代以哑光、柔光为主；conf.gloss 用于亮面砖方案（视频同款）
 const FLOOR_SURFACE = {
-  wood: { normalStrength: 2.0, baseRough: 0.56, roughRange: 0.8, blur: 2, clearcoat: 0.04, clearcoatRoughness: 0.72, env: 0.25, normalScale: 0.55 },
+  wood: { normalStrength: 2.0, baseRough: 0.52, roughRange: 0.8, blur: 2, clearcoat: 0.12, clearcoatRoughness: 0.55, env: 0.45, normalScale: 0.6 },
   tile: { normalStrength: 1.6, baseRough: 0.34, roughRange: 1.2, blur: 1, clearcoat: 0.1, clearcoatRoughness: 0.45, env: 0.3, normalScale: 0.6 },
   stone: { normalStrength: 1.4, baseRough: 0.58, roughRange: 1.0, blur: 1, clearcoat: 0.02, clearcoatRoughness: 0.8, env: 0.25, normalScale: 0.55 },
 };
 
 export function createFloorMaterial(kind, w, d, cfg = {}) {
   const conf = { ...FLOOR_DEFAULTS[kind], ...cfg };
-  const surf = FLOOR_SURFACE[kind] || FLOOR_SURFACE.wood;
+  const base = FLOOR_SURFACE[kind] || FLOOR_SURFACE.wood;
+  // 0 = 默认柔光，1 = 全屋亮面砖：降低粗糙度、拉满满釉清漆并加强环境反射
+  const gloss = Math.min(1, Math.max(0, Number(conf.gloss) || 0));
+  const mix = (a, b) => a + (b - a) * gloss;
+  const surf = gloss ? {
+    ...base,
+    baseRough: mix(base.baseRough, 0.1),
+    clearcoat: mix(base.clearcoat, 1),
+    clearcoatRoughness: mix(base.clearcoatRoughness, 0.04),
+    env: mix(base.env, 2.2),
+  } : base;
   const map = floorTexture(kind, w, d, conf);
   const { normal, rough } = cachedRelief(
-    `floor|${cfgKey(kind, conf)}`,
+    `floor|${cfgKey(kind, conf)}|g${gloss.toFixed(2)}`,
     () => buildRelief(floorCanvas(kind, conf), surf),
   );
   const normalMap = toTexture(normal, 1, false);
@@ -596,12 +606,13 @@ export function createWallMaterial(cfg = {}) {
   return new THREE.MeshStandardMaterial({
     map,
     normalMap,
-    normalScale: new THREE.Vector2(0.38, 0.38),
+    // 灰泥起伏只保留很轻的一层；贴图强度过大近看像墙纸颗粒
+    normalScale: new THREE.Vector2(0.24, 0.24),
     // 墙面漆按哑光处理：灰泥粗糙度贴图里的低粗糙斑点遇到近距离吸顶灯，
     // 会在墙上反射出一块云状镜面高光，看起来像脏污/假阴影
     roughness: 0.95,
     metalness: 0,
-    envMapIntensity: 0.15,
+    envMapIntensity: 0.3,
   });
 }
 

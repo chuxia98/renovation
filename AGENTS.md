@@ -6,7 +6,7 @@
 
 Unit 02 · Building 2 —— 按户型图 1:1 重建的三居室 Three.js 第一人称漫游：
 
-- 建筑外壳与全部家具均为运行时程序化生成，**不含任何 glTF/GLB 模型文件**（历史上 `public/models/` 下的模型已移除，勿恢复）。
+- 建筑外壳与大部分家具为运行时程序化生成；电视柜、圆茶几、床头柜、单椅使用 Poly Haven CC0 扫描模型（1K 贴图，异步加载，失败时回落程序化版本）。
 - 支持逐房间硬装（地板/墙面/砖规格/阳台围护/洗手台侧墙）、家具摆放、布局存档、中英双语。
 - 部署在自有服务器同一域名的 `/renovation/` 子路径（GitHub Actions 构建后 rsync 到服务器），因此 Vite `base` 为 `/renovation/`。
 
@@ -38,6 +38,7 @@ npm run preview -- --port 5179 --strictPort
 | `src/pbr.js` | ambientCG PBR 贴图加载与去色归一化 |
 | `src/furniture/*` | 程序化家具：`catalog.js` 目录/变体，`seating|tables|bedroom|kitchenBath|decor.js` 各品类建模 |
 | `src/furniture.js` | 家具模块统一导出入口（供其他模块 import） |
+| `src/models.js` | CC0 扫描家具的异步加载、尺寸归一化与克隆；失败时静默回落 |
 | `src/player.js` | 第一人称控制器（桌面指针锁定 + 触屏拖动/摇杆） |
 | `src/minimap.js` | 小地图与雷达；`createPlanCanvas` 供 2D 平面图复用 |
 | `src/ui/planView.js` | 2D 全屋平面图：房间面积标注、家具轮廓、点击传送 |
@@ -47,7 +48,7 @@ npm run preview -- --port 5179 --strictPort
 | `index.html` | 全部面板/HUD 的 DOM 骨架 |
 | `tests/` | vitest 单测：户型数据、样式常量、家具目录、i18n 键完整性 |
 | `tools/*.py` | 户型图分析辅助脚本（产物 `crop_*.png` 等已 gitignore） |
-| `public/` | 仅 CC0 贴图与 HDRI；资产来源登记在 `public/CREDITS.md` 与根 `CREDITS.md` |
+| `public/` | CC0 贴图、HDRI 与 Poly Haven 扫描家具；资产来源登记在 `public/CREDITS.md` 与根 `CREDITS.md` |
 
 ## 核心约定
 
@@ -63,7 +64,7 @@ npm run preview -- --port 5179 --strictPort
 - 加载 `public/` 资源必须加 `import.meta.env.BASE_URL` 前缀，禁止以 `/` 开头的绝对路径。
 - 运行时开关读取 `<meta name="hourse-config">` 指向的配置文件（默认同域 `config.json`，即服务器部署目录下该文件）：`tv` 控制电视直播入口显隐，`tvUrl` 指定默认 m3u8 地址；文件缺失、读取失败或 `tv` 非 `true` 时隐藏。部署 rsync 已 `--exclude=config.json`，该文件不会被覆盖或删除。
 - 只引入 CC0 资产，并在两份 `CREDITS.md` 登记来源。
-- 项目刻意不打包 3D 模型文件，体量控制优先（贴图压到 512 的规则见 `pbr.js` / `textures.js`）。
+- 3D 模型只允许 CC0 扫描资产（当前为 Poly Haven，1K 贴图），新增模型必须登记两份 `CREDITS.md`，并在加载失败时回落程序化版本；体量控制优先（贴图压到 512 的规则见 `pbr.js` / `textures.js`）。
 
 ### UI 与国际化
 
@@ -102,7 +103,7 @@ localStorage 键存在版本号，改动数据结构时要兼容旧存档（或�
 
 ## 不要做的事
 
-- 不要恢复 `public/models/` 下的 GLB 资源或引入新的 3D 模型依赖。
+- 不要引入非 CC0 的 3D 模型或品牌素材；新增扫描模型必须提供程序化回落。
 - 不要提交 `dist/`、`.shots/`、`crop_*.png`、`walls_*.json/png` 等产物。
 - 不要为单次需求引入抽象层或“可配置化”；改动保持最小范围。
 - 不要在未运行测试与浏览器验证前宣称完成。

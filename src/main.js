@@ -7,11 +7,15 @@ import { createMinimap, createRadar } from './minimap.js';
 import { t, applyStatic, initLang, onLangChange } from './i18n.js';
 import { bindApartment } from './style.js';
 import { loadPbr } from './pbr.js';
-import { renderer, scene, camera, envTexture } from './core/scene.js';
+import { loadFurnitureModels } from './models.js';
+import {
+  renderer, scene, camera, envTexture, hdriTexture, invalidateShadows,
+} from './core/scene.js';
 import { createDayNight } from './core/dayNight.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { placements, loadLayout, clearFurniture, bindColliders } from './core/furnitureState.js';
@@ -23,6 +27,7 @@ import { initSettings, renderLangSelect } from './ui/settings.js';
 import { initTouchControls } from './ui/touchControls.js';
 import { initPicker, isPicking, pickAt, exitPicker, togglePicker } from './ui/picker.js';
 import { createQuality } from './core/quality.js';
+import { createPhotoMode } from './ui/photoMode.js';
 import {
   initPlanView, togglePlan, closePlan, isPlanOpen, drawPlan, refreshPlan,
 } from './ui/planView.js';
@@ -35,7 +40,7 @@ import {
 
 const isTouch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
-await loadPbr();
+await Promise.all([loadPbr(), loadFurnitureModels()]);
 applyFurnitureTextures();
 
 const {
@@ -49,7 +54,13 @@ const interactionRoots = interactions.flatMap((it) => it.roots);
 
 // ---------- 日夜交替 ----------
 
-const dayNight = createDayNight({ scene, ...lights, daylightLights });
+const dayNight = createDayNight({ scene, ...lights, daylightLights, invalidateShadows });
+// 灯罩点击开关后，按当前时刻重算这盏灯的亮度
+for (const it of interactions) {
+  if (it.kind === 'light') it.refresh = dayNight.refresh;
+}
+// 拆除/装回推拉门后，门洞天光开关需要在当前时刻重算
+balconyDoor.refresh = dayNight.refresh;
 
 // ---------- 后处理 ----------
 
@@ -62,9 +73,84 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 composer.setSize(window.innerWidth, window.innerHeight);
 composer.addPass(new RenderPass(scene, camera));
 
+// 窗外高光和灯罩做一层很弱的泛光：真实镜头的高光会向四周轻微溢出，
+// 没有泛光时窗户/灯泡边界像贴纸一样干净
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.14, 0.5, 1.15,
+);
+composer.addPass(bloomPass);
+
+// 泛光只负责窗外/灯罩高光的轻微溢出，按渲染分辨率的一半计算，
+// 观感几乎无差别，却能省掉大半全屏采样（高画质 DPR2 下最明显）
+function resizeBloom() {
+  const pr = renderer.getPixelRatio();
+  bloomPass.setSize(
+    Math.round(window.innerWidth * pr * 0.5),
+    Math.round(window.innerHeight * pr * 0.5),
+  );
+}
+resizeBloom();
+
 // 不挂 GTAO：吊顶底面与墙顶严格齐平的 90° 直角会被屏幕空间 AO 当成凹角，
 // 沿墙角压出 10cm 以上的柔化暗带（直射灯光也被一并压暗），直角看起来像倒角
 composer.addPass(new OutputPass());
+
+// 轻量影调：OutputPass 之后做一次暖调、轻微反差与暗角，
+// 把 ACES 直出的画面往照片观感上收一点；不影响几何与光照
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    contrast: { value: 1.055 },
+    saturation: { value: 1.02 },
+    vignette: { value: 0.2 },
+    texel: { value: new THREE.Vector2(1 / window.innerWidth, 1 / window.innerHeight) },
+    grain: { value: 0.009 },
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float contrast;
+    uniform float saturation;
+    uniform float vignette;
+    uniform vec2 texel;
+    uniform float grain;
+    varying vec2 vUv;
+    void main() {
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 c = tex.rgb;
+      // 轻微反锐化：实时渲染的贴图与轮廓偏软，补一点微对比让木纹/布纹更实
+      vec3 blur = (
+        texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb
+        + texture2D(tDiffuse, vUv - vec2(texel.x, 0.0)).rgb
+        + texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb
+        + texture2D(tDiffuse, vUv - vec2(0.0, texel.y)).rgb
+      ) * 0.25;
+      c += (c - blur) * 0.22;
+      // 高光偏暖、暗部略压青，接近室内照片的白平衡
+      c *= vec3(1.02, 1.0, 0.965);
+      c = (c - 0.5) * contrast + 0.5;
+      // 阴影里保留一点暖色，避免白墙阴影发灰发蓝
+      c += vec3(0.012, 0.008, 0.003) * (1.0 - c);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, saturation);
+      float d = distance(vUv, vec2(0.5));
+      c *= 1.0 - vignette * smoothstep(0.32, 0.9, d);
+      // 细颗粒：压掉实时渲染过干净的塑料感
+      float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+      c += (noise - 0.5) * grain;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), tex.a);
+    }
+  `,
+};
+const gradePass = new ShaderPass(GradeShader);
+composer.addPass(gradePass);
 
 // 离屏渲染的 MSAA 依赖驱动/浏览器支持，再补一道 FXAA 兜底：
 // 墙顶与吊顶交界的斜边在低角度下会变成明显锯齿
@@ -75,6 +161,8 @@ function updateFxaaResolution() {
     1 / (window.innerWidth * pr),
     1 / (window.innerHeight * pr),
   );
+  const texel = gradePass.material.uniforms.texel.value;
+  texel.set(1 / window.innerWidth, 1 / window.innerHeight);
 }
 updateFxaaResolution();
 composer.addPass(fxaaPass);
@@ -82,7 +170,8 @@ composer.addPass(fxaaPass);
 // ---------- 画质档位 ----------
 
 const quality = createQuality({
-  renderer, composer, sun: lights.sun, updateFxaaResolution,
+  renderer, composer, sun: lights.sun, updateFxaaResolution, bloom: bloomPass, resizeBloom,
+  invalidateShadows,
 });
 
 // ---------- 第一人称控制 ----------
@@ -90,6 +179,13 @@ const quality = createQuality({
 const controls = new PlayerControls(camera, renderer.domElement, colliders, START);
 // 开发模式下暴露相机，便于按拾取报告里的机位复现视角
 if (import.meta.env.DEV) window.__hourseDebug = { controls, camera, scene, composer, renderer, dayNight };
+
+// ---------- 光线追踪照片模式 ----------
+
+const photoMode = createPhotoMode({
+  renderer, scene, camera, controls,
+  sun: lights.sun, sky: lights.sky, hdriTexture,
+});
 
 // ---------- HUD ----------
 
@@ -172,7 +268,20 @@ function saveScreenshot() {
 
 initSchemes();
 initStylePanel();
-initSettings({ daylightLights, glossyMaterials, dayNight, quality, vent, onScreenshot: saveScreenshot });
+initSettings({
+  daylightLights,
+  glossyMaterials,
+  dayNight,
+  quality,
+  vent,
+  onScreenshot: saveScreenshot,
+  onPhotoMode: () => {
+    if (isPlanOpen()) closePlan();
+    if (isPicking()) exitPicker();
+    if (isActive()) exitBuild();
+    photoMode.open();
+  },
+});
 initBuildMode({ controls, ctx, isTouch, floorMeshes });
 initPicker({ controls, onEnter: () => { if (isActive()) exitBuild(); } });
 initTouchControls({ controls, isTouch, enterBuild, rotateGhost, ctx });
@@ -224,6 +333,10 @@ function toggleInteractive(ndcX, ndcY) {
   }
   if (!it) return false;
   it.toggle();
+  if (it.kind === 'light') {
+    toast(t(it.on ? 'toast.lightOn' : 'toast.lightOff'));
+    return true;
+  }
   const name = t(`interact.${it.kind}`);
   toast(t(it.open ? 'toast.opened' : 'toast.closed', { name }));
   return true;
@@ -323,6 +436,13 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (photoMode.isActive()) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      photoMode.close();
+    }
+    return;
+  }
   if (!overlay.classList.contains('gone')) return;
   if (e.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
   if (isPlanOpen() && e.code !== 'KeyM' && e.code !== 'Escape') return;
@@ -367,9 +487,11 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  resizeBloom();
   updateFxaaResolution();
   syncPanelOverlay();
   refreshPlan();
+  photoMode.onResize();
 });
 
 // ---------- 启动 ----------
@@ -382,6 +504,13 @@ let statTimer = 0;
 
 function loop(now) {
   requestAnimationFrame(loop);
+
+  // 光追模式：保持机位完全静止，只用路径追踪器累积样本
+  if (photoMode.isActive()) {
+    photoMode.update(now);
+    return;
+  }
+
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
 

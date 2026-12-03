@@ -22,8 +22,11 @@ const daylightTime = document.getElementById('daylight-time');
 const daylightAuto = document.getElementById('daylight-auto');
 const qualitySelect = document.getElementById('quality-select');
 const shotBtn = document.getElementById('btn-shot');
+const photoBtn = document.getElementById('btn-photo');
 
-export function initSettings({ daylightLights, glossyMaterials, dayNight, quality, vent, onScreenshot }) {
+export function initSettings({
+  daylightLights, glossyMaterials, dayNight, quality, vent, onScreenshot, onPhotoMode,
+}) {
   function applyEnvLight(on) {
     // 关掉环境光只影响天空补光与反射，窗外天空保持不变
     scene.environment = on ? envTexture : null;
@@ -69,7 +72,7 @@ export function initSettings({ daylightLights, glossyMaterials, dayNight, qualit
 
   // 电视直播默认关闭，打开后才按需加载 hls.js 并播放
   // 是否显示与默认流地址由 <meta name="hourse-config"> 指向的服务器配置文件决定：
-  // 只有显式写入 "tv": true 才显示；"tvUrl" 为默认 m3u8 地址。
+  // 只有显式写入 "tv": true 才显示；"tvUrl" 为默认视频地址（HLS 或 mp4）。
   // 文件缺失、跨域失败或格式错误一律隐藏
   async function initTv() {
     let visible = false;
@@ -135,6 +138,10 @@ export function initSettings({ daylightLights, glossyMaterials, dayNight, qualit
   qualitySelect.value = quality.get();
   qualitySelect.addEventListener('change', () => quality.set(qualitySelect.value));
   shotBtn.addEventListener('click', onScreenshot);
+  photoBtn.addEventListener('click', () => {
+    settingsPanel.classList.add('hidden');
+    onPhotoMode();
+  });
 
   document.addEventListener('pointerdown', (e) => {
     if (settingsPanel.classList.contains('hidden')) return;

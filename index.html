@@ -50,7 +50,7 @@
           </div>
           <input id="tv-url" class="settings-url" type="url" spellcheck="false"
             data-i18n-placeholder="settings.tvUrl" />
-          <div class="settings-hint" data-i18n="settings.tvHint">HLS streams must allow cross-origin (CORS).</div>
+          <div class="settings-hint" data-i18n="settings.tvHint">Video sources must allow cross-origin (CORS).</div>
         </div>
         <div class="settings-row">
           <label for="daylight-range" data-i18n="settings.daylight">Time of day</label>
@@ -72,6 +72,10 @@
         <div class="settings-row">
           <label for="btn-shot" data-i18n="settings.screenshot">Screenshot</label>
           <button id="btn-shot" class="settings-action" type="button" data-i18n="settings.saveShot">Save PNG</button>
+        </div>
+        <div class="settings-row">
+          <label for="btn-photo" data-i18n="settings.photo">Ray-traced photo</label>
+          <button id="btn-photo" class="settings-action" type="button" data-i18n="settings.photoAction">Render</button>
         </div>
         <div class="settings-credits" data-i18n-html="settings.credits">Apartment and furniture are modelled procedurally with three.js. PBR textures and the HDR environment are CC0 assets.</div>
       </div>
@@ -263,6 +267,20 @@
           <button id="plan-close" class="pop-close" type="button" data-i18n-aria="pop.close" aria-label="Close">×</button>
         </div>
         <div class="plan-body"><canvas id="plan-canvas"></canvas></div>
+      </div>
+    </div>
+
+    <div id="photo-mode" class="hidden">
+      <div class="photo-bar">
+        <div class="photo-info">
+          <div class="photo-title" data-i18n="photo.title">Ray-traced Photo</div>
+          <div id="photo-status" class="photo-status"></div>
+          <div class="photo-hint" data-i18n="photo.hint">Keep the camera still; the image refines over time.</div>
+        </div>
+        <div class="photo-actions">
+          <button id="photo-save" type="button" data-i18n="photo.save">Save PNG</button>
+          <button id="photo-close" type="button" data-i18n="photo.close">Exit (Esc)</button>
+        </div>
       </div>
     </div>
 

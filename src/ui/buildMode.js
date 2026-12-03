@@ -7,7 +7,7 @@ import {
   furnitureGroup, placements, checkPlacement, addFurniture, saveLayout,
   recordHistory, undoLayout, redoLayout, canUndo, canRedo,
 } from '../core/furnitureState.js';
-import { scene, camera } from '../core/scene.js';
+import { scene, camera, invalidateShadows } from '../core/scene.js';
 import { toast } from './toast.js';
 import { syncPanelOverlay } from './panelOverlay.js';
 
@@ -184,6 +184,7 @@ function chooseVariant(variantId) {
     group.rotation.copy(editing.group.rotation);
     furnitureGroup.remove(editing.group);
     furnitureGroup.add(group);
+    invalidateShadows();
     editing.group = group;
     editing.v = variant.id;
     showSelectRing(group);
@@ -349,6 +350,7 @@ function removePlacement(entry) {
   if (drag?.entry === entry) drag = null;
   placements.splice(idx, 1);
   furnitureGroup.remove(entry.group);
+  invalidateShadows();
   if (editing === entry) {
     editing = null;
     hideSelectRing();
@@ -379,6 +381,7 @@ export function rotateGhost() {
     recordHistory();
     editing.r = next;
     editing.group.rotation.y = THREE.MathUtils.degToRad(next);
+    invalidateShadows();
     showSelectRing(editing.group);
     saveLayout();
     syncHistoryButtons();
@@ -500,6 +503,7 @@ function dragMove(clientX, clientY) {
   drag.entry.x = +x.toFixed(3);
   drag.entry.z = +z.toFixed(3);
   drag.entry.group.position.set(drag.entry.x, 0, drag.entry.z);
+  invalidateShadows();
   drag.moved = true;
   showSelectRing(drag.entry.group);
 }
