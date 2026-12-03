@@ -9,8 +9,9 @@ RectAreaLightUniformsLib.init();
 const ROOM_PROBE = 0.45; // 墙面取样点距墙中心线的距离（米）
 
 // 窗洞天光：冷色面光贴窗朝内，只补充窗口附近的漫射光；方向性亮斑仍由太阳阴影负责
+// 面光不投射阴影，强度必须克制，否则会在隔墙/关门后的地砖上留下窗形高光
 const DAYLIGHT_COLOR = 0xe4edf9;
-const DAYLIGHT_POWER = 1.9;
+const DAYLIGHT_POWER = 1.1;
 
 export function buildApartment(scene, envTexture) {
   const root = new THREE.Group();

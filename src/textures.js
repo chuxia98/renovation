@@ -551,8 +551,8 @@ function cachedRelief(key, build) {
 // 会在封闭区域出现明显的天空/窗户状亮斑；镜面高光仍由吸顶灯等直接光源提供
 const FLOOR_SURFACE = {
   wood: { normalStrength: 2.0, baseRough: 0.52, roughRange: 0.8, blur: 2, clearcoat: 0.12, clearcoatRoughness: 0.55, env: 0.1, normalScale: 0.6 },
-  tile: { normalStrength: 1.6, baseRough: 0.34, roughRange: 1.2, blur: 1, clearcoat: 0.1, clearcoatRoughness: 0.45, env: 0.07, normalScale: 0.6 },
-  stone: { normalStrength: 1.4, baseRough: 0.58, roughRange: 1.0, blur: 1, clearcoat: 0.02, clearcoatRoughness: 0.8, env: 0.06, normalScale: 0.55 },
+  tile: { normalStrength: 1.6, baseRough: 0.46, roughRange: 1.2, blur: 1, clearcoat: 0.04, clearcoatRoughness: 0.6, env: 0.07, normalScale: 0.6 },
+  stone: { normalStrength: 1.4, baseRough: 0.6, roughRange: 1.0, blur: 1, clearcoat: 0.02, clearcoatRoughness: 0.8, env: 0.06, normalScale: 0.55 },
 };
 
 export function createFloorMaterial(kind, w, d, cfg = {}) {
@@ -563,9 +563,9 @@ export function createFloorMaterial(kind, w, d, cfg = {}) {
   const mix = (a, b) => a + (b - a) * gloss;
   const surf = gloss ? {
     ...base,
-    baseRough: mix(base.baseRough, 0.1),
-    clearcoat: mix(base.clearcoat, 1),
-    clearcoatRoughness: mix(base.clearcoatRoughness, 0.04),
+    baseRough: mix(base.baseRough, 0.24),
+    clearcoat: mix(base.clearcoat, 0.55),
+    clearcoatRoughness: mix(base.clearcoatRoughness, 0.14),
     env: mix(base.env, 0.45),
   } : base;
   const map = floorTexture(kind, w, d, conf);
