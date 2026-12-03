@@ -30,14 +30,13 @@ const shotBtn = document.getElementById('btn-shot');
 const photoBtn = document.getElementById('btn-photo');
 
 export function initSettings({
-  daylightLights, glossyMaterials, dayNight, quality, vent, onScreenshot, onPhotoMode,
+  glossyMaterials, dayNight, quality, vent, onScreenshot, onPhotoMode,
 }) {
   function applyEnvLight(on) {
     // 关掉环境光只影响天空补光与反射，窗外天空保持不变
     // HDR 默认未下载，只有开关开启并加载完成后才有可用的环境贴图
     const tex = on && hdriToggle.checked ? envTexture : null;
     scene.environment = tex;
-    for (const light of daylightLights) light.visible = on;
     for (const mat of glossyMaterials) {
       mat.envMap = tex;
       mat.needsUpdate = true;

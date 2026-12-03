@@ -1,17 +1,9 @@
 import * as THREE from 'three';
-import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { WALL_H, WALLS, FLOORS, BAYS, SHAFTS, CEILING_LIGHTS, PX_PER_M, BAY_TW, mx, mz } from './plan.js';
 import { createFloorMaterial, createWallMaterial, WALL_TEX_METERS, skyTexture } from './textures.js';
 import { invalidateShadows } from './core/scene.js';
 
-RectAreaLightUniformsLib.init();
-
 const ROOM_PROBE = 0.45; // 墙面取样点距墙中心线的距离（米）
-
-// 窗洞天光：冷色面光贴窗朝内，只补充窗口附近的漫射光；方向性亮斑仍由太阳阴影负责
-// 面光不投射阴影，强度必须克制，否则会在隔墙/关门后的地砖上留下窗形高光
-const DAYLIGHT_COLOR = 0xe4edf9;
-const DAYLIGHT_POWER = 1.1;
 
 export function buildApartment(scene, envTexture) {
   const root = new THREE.Group();
@@ -24,7 +16,6 @@ export function buildApartment(scene, envTexture) {
   const nicheMeshes = [];
   const sliders = [];
   const interactions = [];
-  const daylightLights = [];
 
   // 东墙排气道风口：设置里可开关，默认关闭，关闭时用同款墙板补实洞口
   const ventGroup = new THREE.Group();
@@ -817,18 +808,10 @@ export function buildApartment(scene, envTexture) {
     sliders.push({
       axis: o,
       mid,
-      aperture: null,
-      // 推拉门本身是一层玻璃洞口，拆除后这个洞口就不该再产生天光，
-      // 否则面光在自己的平面上戛然而止，通铺地面会在门线处留下亮度台阶
-      setAperture(light) {
-        this.aperture = light;
-        light.userData.off = !group.visible;
-      },
       setPresent(present) {
         group.visible = present;
         collider.enabled = present;
         record.enabled = present;
-        if (this.aperture) this.aperture.userData.off = !present;
         if (!present) {
           record.open = false;
           target = 0;
@@ -1107,27 +1090,11 @@ export function buildApartment(scene, envTexture) {
     addDrapePanel(balconyDrapes, wx0 + 0.02, wx0 + 0.6, southZ - 0.1, top - 0.03);
     addDrapePanel(balconyDrapes, wx1 - 0.6, wx1 - 0.02, southZ - 0.1, top - 0.03);
 
-    // 阳台正面整幅玻璃的入室天光
-    const frontLight = addDaylightLight(
-      (wx0 + wx1) / 2, 2.2, southZ - 0.09,
-      (wx0 + wx1) / 2, southZ - 1.2,
-      wx1 - wx0, 1.2,
-    );
-
-    // 面光必须跟随围护模式：整面落地玻璃时补光要下探到地面，
-    // 否则下部玻璃没有入室天光，通铺地面会在门线处出现亮度断层
+    // 阳台正面整幅玻璃的入室天光由半球光/太阳阴影承担，不再加面光
     return (mode) => {
       const solid = mode !== 'glass';
       balconySolid.visible = solid;
       balconyGlass.visible = !solid;
-      if (solid) {
-        frontLight.position.y = 2.2;
-        frontLight.height = 1.2;
-      } else {
-        frontLight.position.y = 1.47;
-        frontLight.height = 2.78;
-      }
-      frontLight.updateMatrixWorld();
       invalidateShadows();
     };
 
@@ -1207,15 +1174,19 @@ export function buildApartment(scene, envTexture) {
   scene.add(sun);
   scene.add(sun.target);
 
-  // ---------- 窗洞天光 ----------
+  // 窗洞不再补 RectAreaLight 面光：它不参与阴影计算，卧室窗户的高光会穿过
+  // 关着的门落到客厅地砖上，形成现实中不可能出现的窗形反光。
+  // 改用贴窗的点光源补亮近窗区域：点光只有圆形高光，且距离受限不会照到别屋；
+  // 手机流畅档会在 quality 里整体关闭这些补光（配合环境光/半球光保证基础亮度）。
+  const windowLights = [];
 
-  function addDaylightLight(x, y, z, lookX, lookZ, width, height) {
-    const light = new THREE.RectAreaLight(DAYLIGHT_COLOR, DAYLIGHT_POWER, width, height);
+  function addWindowLight(x, y, z) {
+    // 距离压到 4m：只补亮窗边，不越过内墙照到隔壁房间
+    const light = new THREE.PointLight(0xeaf1fb, 3.0, 4.0, 2);
     light.position.set(x, y, z);
-    light.lookAt(lookX, y, lookZ);
-    light.userData.basePower = DAYLIGHT_POWER;
+    light.userData.basePower = 3.0;
     scene.add(light);
-    daylightLights.push(light);
+    windowLights.push(light);
     return light;
   }
 
@@ -1227,16 +1198,11 @@ export function buildApartment(scene, envTexture) {
       const a1 = w.o === 'v' ? mz(op.to) : mx(op.to);
       const mid = (a0 + a1) / 2;
       const yMid = (op.sill + op.top) / 2;
-      // 离墙 9cm 放进室内，避免面光与窗框重叠
-      let light;
+      // 离墙 0.5m 放进室内，避免点光源嵌在墙体里
       if (w.o === 'v') {
-        light = addDaylightLight(c + op.light * 0.09, yMid, mid, c + op.light * 1.2, mid, a1 - a0, op.top - op.sill);
+        addWindowLight(c + op.light * 0.5, yMid, mid);
       } else {
-        light = addDaylightLight(mid, yMid, c + op.light * 0.09, mid, c + op.light * 1.2, a1 - a0, op.top - op.sill);
-      }
-      if (op.kind === 'slider') {
-        const door = sliders.find((s) => s.axis === w.o && Math.abs(s.mid - mid) < 1e-3);
-        door?.setAperture(light);
+        addWindowLight(mid, yMid, c + op.light * 0.5);
       }
     }
   }
@@ -1264,14 +1230,10 @@ export function buildApartment(scene, envTexture) {
     scene.add(light.target);
     ceilingLights.push(light);
 
-    // 极弱的向上补光：模拟灯罩向吊顶的反射，夜里顶面不会变成黑洞
-    const bounce = new THREE.PointLight(0xffe3c0, l.power * 0.018, 3.0, 2);
-    bounce.position.set(l.x, WALL_H - 0.09, l.z);
-    bounce.userData.basePower = l.power * 0.018;
-    scene.add(bounce);
-    ceilingLights.push(bounce);
+    // 灯罩朝吊顶的反弹光用吊顶自发光近似，不再额外加 PointLight：
+    // 每盏筒灯多一个点光源，全屋 11 盏会让手机端的逐像素光照直接翻倍
 
-    // 点击灯罩开/关：连同筒灯与顶部反弹光一起熄灭，灯罩换回不自发的材质
+    // 点击灯罩开/关：熄灭筒灯并换回不自发的材质
     const lampRecord = {
       kind: 'light',
       enabled: true,
@@ -1281,7 +1243,6 @@ export function buildApartment(scene, envTexture) {
         lampRecord.on = !lampRecord.on;
         disc.material = lampRecord.on ? lampMat : lampOffMat;
         light.userData.off = !lampRecord.on;
-        bounce.userData.off = !lampRecord.on;
         lampRecord.refresh?.();
       },
       update() {},
@@ -1456,8 +1417,8 @@ export function buildApartment(scene, envTexture) {
 
   return {
     root, colliders, floorMeshes, wallMeshes, interactions, balcony, balconyDoor, nicheWall, updateInteractions,
-    glossyMaterials, daylightLights,
-    lights: { ambient, hemi, sun, sky, ceilingLights, lampMat, ceilMat },
+    glossyMaterials,
+    lights: { ambient, hemi, sun, sky, ceilingLights, windowLights, lampMat, ceilMat },
     vent: {
       set(on) {
         ventGroup.visible = on;

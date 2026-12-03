@@ -70,7 +70,7 @@ applyFurnitureTextures();
 
 const {
   colliders, floorMeshes, wallMeshes, interactions, balcony, balconyDoor, nicheWall, updateInteractions,
-  glossyMaterials, daylightLights, lights, vent,
+  glossyMaterials, lights, vent,
 } = buildApartment(scene, envTexture);
 applyGlossyEnv(envTexture);
 bindApartment({ floorMeshes, wallMeshes, balcony, balconyDoor, nicheWall });
@@ -79,7 +79,7 @@ const interactionRoots = interactions.flatMap((it) => it.roots);
 
 // ---------- 日夜交替 ----------
 
-const dayNight = createDayNight({ scene, ...lights, daylightLights, invalidateShadows });
+const dayNight = createDayNight({ scene, ...lights, invalidateShadows });
 // 灯罩点击开关后，按当前时刻重算这盏灯的亮度
 for (const it of interactions) {
   if (it.kind === 'light') it.refresh = dayNight.refresh;
@@ -194,16 +194,20 @@ composer.addPass(fxaaPass);
 
 // ---------- 画质档位 ----------
 
-const quality = createQuality({
+let quality;
+quality = createQuality({
   renderer, composer, sun: lights.sun, updateFxaaResolution, bloom: bloomPass, resizeBloom,
   invalidateShadows,
+  windowLights: lights.windowLights,
+  // 流畅档关掉窗洞补光后，用更强的环境光/半球光兜底，避免房间发暗
+  onChange: (level, preset) => dayNight.setFillBoost(preset.post ? 1 : 1.45),
 });
 
 // ---------- 第一人称控制 ----------
 
 const controls = new PlayerControls(camera, renderer.domElement, colliders, START);
 // 开发模式下暴露相机，便于按拾取报告里的机位复现视角
-if (import.meta.env.DEV) window.__hourseDebug = { controls, camera, scene, composer, renderer, dayNight };
+if (import.meta.env.DEV) window.__hourseDebug = { controls, camera, scene, composer, renderer, dayNight, quality };
 
 // ---------- 光线追踪照片模式 ----------
 
@@ -270,7 +274,8 @@ function saveScreenshot() {
         composer.setSize(window.innerWidth, window.innerHeight);
         updateFxaaResolution();
       }
-      composer.render();
+      if (quality.post) composer.render();
+      else renderer.render(scene, camera);
       const url = renderer.domElement.toDataURL('image/png');
       const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
       const a = document.createElement('a');
@@ -293,7 +298,6 @@ function saveScreenshot() {
 initSchemes();
 initStylePanel();
 initSettings({
-  daylightLights,
   glossyMaterials,
   dayNight,
   quality,
@@ -572,7 +576,9 @@ function loop(now) {
     });
   }
 
-  composer.render();
+  // 流畅档绕过 composer：少掉 MSAA 离屏 RT、泛光、调色与 FXAA 四趟全屏开销
+  if (quality.post) composer.render();
+  else renderer.render(scene, camera);
 
   // 首帧完成后关闭加载层，显示入口按钮
   if (!booted) {

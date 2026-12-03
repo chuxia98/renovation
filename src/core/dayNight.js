@@ -10,11 +10,11 @@ const SUN_DISTANCE = 22;
 const CYCLE_SECONDS = 180;
 const DEFAULT_HOUR = 15;
 
-// 白天让直射日光成为主光，窗洞面光只做柔和补光：
-// 面光没有阴影，强度过高会把墙角和家具压成一片平光
+// 白天让直射日光成为主光，窗洞点光源只做近窗补光
 const BASE_SUN = 2.7;
-const BASE_HEMI = 0.32;
-const BASE_AMBIENT = 0.075;
+// 窗洞补光改成点光源后，基础环境光需要抬高，保证室内没有大面积死黑
+const BASE_HEMI = 0.7;
+const BASE_AMBIENT = 0.33;
 const BASE_ENV = 0.44;
 const BASE_WINDOW = 1.9;
 const BASE_LAMP_GLOW = 2.2;
@@ -96,13 +96,15 @@ export function daylightState(hour) {
 }
 
 export function createDayNight({
-  scene, sun, hemi, ambient, sky, daylightLights, ceilingLights, lampMat, ceilMat,
+  scene, sun, hemi, ambient, sky, ceilingLights, windowLights, lampMat, ceilMat,
   invalidateShadows,
 }) {
   const listeners = new Set();
   let hour = DEFAULT_HOUR;
   let auto = false;
   let lastEmitHour = -1;
+  // 流畅档会关掉窗洞点光源，用整体提高半球光/环境光来补基础亮度
+  let fillBoost = 1;
 
   try {
     const data = JSON.parse(localStorage.getItem(DAYLIGHT_KEY) || 'null');
@@ -120,14 +122,15 @@ export function createDayNight({
 
     hemi.color.copy(s.hemiSky);
     hemi.groundColor.copy(s.hemiGround);
-    hemi.intensity = s.hemiIntensity;
-    ambient.intensity = s.ambientIntensity;
+    hemi.intensity = s.hemiIntensity * fillBoost;
+    ambient.intensity = s.ambientIntensity * fillBoost;
 
     sky.material.color.copy(s.skyColor);
     scene.fog.color.copy(s.fogColor);
     scene.environmentIntensity = s.envIntensity;
 
-    for (const l of daylightLights) {
+    // 窗洞点光源只补近窗区域，强度随太阳高度变化；手机流畅档会整体隐藏它们
+    for (const l of windowLights) {
       l.color.copy(s.windowColor);
       l.intensity = l.userData.off ? 0 : l.userData.basePower * (s.windowPower / BASE_WINDOW);
     }
@@ -193,7 +196,10 @@ export function createDayNight({
     setAuto,
     update,
     onChange,
-    // 供灯罩开/关后按当前时刻重算亮度
     refresh: apply,
+    setFillBoost(v) {
+      fillBoost = v;
+      apply();
+    },
   };
 }

@@ -7,8 +7,10 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 // 吊顶与墙顶齐平，PCF 在该交界处会出现规律锯齿状半影；
-// VSM 用方差估计软边，贴齐的投影边界不再走样
-renderer.shadowMap.type = THREE.VSMShadowMap;
+// VSM 用方差估计软边，贴齐的投影边界不再走样。
+// 触屏设备（手机）改用 PCFSoft：VSM 的半影模糊在移动 GPU 上开销明显
+const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+renderer.shadowMap.type = coarsePointer ? THREE.PCFSoftShadowMap : THREE.VSMShadowMap;
 // 场景基本是静态的：相机移动不影响阴影贴图，只有太阳位移、
 // 家具/门窗几何变化时才需要重算（每帧可省掉一千多次绘制调用）
 renderer.shadowMap.autoUpdate = false;
