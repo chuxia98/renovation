@@ -38,10 +38,18 @@
         </div>
         <div class="settings-row">
           <label for="env-toggle" data-i18n="settings.env">Environment light</label>
+          <span id="env-status" class="settings-loading" role="status" aria-live="polite" aria-hidden="true"
+            data-i18n-aria="settings.loading">
+            <span class="settings-spinner"></span>
+          </span>
           <input id="env-toggle" class="switch" type="checkbox" />
         </div>
         <div class="settings-row">
           <label for="hdri-toggle" data-i18n="settings.hdri">HDR environment</label>
+          <span id="hdri-status" class="settings-loading" role="status" aria-live="polite" aria-hidden="true"
+            data-i18n-aria="settings.loading">
+            <span class="settings-spinner"></span>
+          </span>
           <input id="hdri-toggle" class="switch" type="checkbox" />
         </div>
         <div class="settings-row">

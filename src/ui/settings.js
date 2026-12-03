@@ -15,6 +15,8 @@ const settingsPanel = document.getElementById('settings-panel');
 const langSelect = document.getElementById('lang-select');
 const envToggle = document.getElementById('env-toggle');
 const hdriToggle = document.getElementById('hdri-toggle');
+const envStatus = document.getElementById('env-status');
+const hdriStatus = document.getElementById('hdri-status');
 const ventToggle = document.getElementById('vent-toggle');
 const tvSettings = document.getElementById('tv-settings');
 const tvToggle = document.getElementById('tv-toggle');
@@ -43,6 +45,43 @@ export function initSettings({
     applyGlossyEnv(tex);
   }
 
+  // HDRI 解码、PMREM 预过滤和材质着色器重编译都在主线程上跑，
+  // 首次切换会卡住一两秒；先让浏览器画出一帧 loading 再开始干活
+  const waitPaint = () => new Promise((resolve) => {
+    requestAnimationFrame(() => setTimeout(resolve, 0));
+  });
+
+  // 本地加载很快时 spinner 只闪一帧，突兀且看不清；
+  // 保证至少展示 MIN_BUSY_MS，收尾交给 CSS 淡出
+  const MIN_BUSY_MS = 420;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function setBusy(status, toggle, busy) {
+    toggle.disabled = busy;
+    // loading 直接顶替开关的位置，避免提示和开关同时挤在行内
+    toggle.classList.toggle('is-loading', busy);
+    status.classList.toggle('is-busy', busy);
+    status.setAttribute('aria-hidden', busy ? 'false' : 'true');
+  }
+
+  async function waitBusyMin(startedAt) {
+    const left = MIN_BUSY_MS - (performance.now() - startedAt);
+    if (left > 0) await sleep(left);
+  }
+
+  // envMap 变化导致的重编译发生在标记 needsUpdate 之后的渲染帧里，
+  // 多等两帧再收起 loading，避免 spinner 早于卡顿消失
+  async function applyEnvLightWithFeedback(on) {
+    const startedAt = performance.now();
+    setBusy(envStatus, envToggle, true);
+    await waitPaint();
+    applyEnvLight(on);
+    await waitPaint();
+    await waitPaint();
+    await waitBusyMin(startedAt);
+    setBusy(envStatus, envToggle, false);
+  }
+
   function syncDaylight(hour = dayNight.hour) {
     daylightRange.value = hour;
     daylightTime.textContent = formatHour(hour);
@@ -62,25 +101,32 @@ export function initSettings({
 
   envToggle.checked = localStorage.getItem(ENV_KEY) !== 'off';
   envToggle.addEventListener('change', () => {
-    applyEnvLight(envToggle.checked);
     localStorage.setItem(ENV_KEY, envToggle.checked ? 'on' : 'off');
+    applyEnvLightWithFeedback(envToggle.checked);
   });
 
   // HDR 环境贴图默认关闭：只有开启时才按需下载 2.1MB 的 HDRI
   hdriToggle.checked = localStorage.getItem(HDRI_KEY) === 'on';
   async function syncHdri(download) {
-    if (download && !envTexture) {
-      hdriToggle.disabled = true;
-      try {
+    const startedAt = performance.now();
+    setBusy(hdriStatus, hdriToggle, true);
+    await waitPaint();
+    try {
+      if (download && !envTexture) {
         await loadHdri();
-      } catch {
-        hdriToggle.checked = false;
-        localStorage.setItem(HDRI_KEY, 'off');
-        toast(t('settings.hdriFailed'));
       }
-      hdriToggle.disabled = false;
+      applyEnvLight(envToggle.checked);
+      // 材质重编译发生在接下来的渲染帧，等它跑完再收起 loading
+      await waitPaint();
+      await waitPaint();
+    } catch {
+      hdriToggle.checked = false;
+      localStorage.setItem(HDRI_KEY, 'off');
+      toast(t('settings.hdriFailed'));
+    } finally {
+      await waitBusyMin(startedAt);
+      setBusy(hdriStatus, hdriToggle, false);
     }
-    applyEnvLight(envToggle.checked);
   }
   hdriToggle.addEventListener('change', () => {
     localStorage.setItem(HDRI_KEY, hdriToggle.checked ? 'on' : 'off');
