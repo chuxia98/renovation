@@ -8,7 +8,7 @@ Unit 02 · Building 2 —— 按户型图 1:1 重建的三居室 Three.js 第一
 
 - 建筑外壳与大部分家具为运行时程序化生成；电视柜、圆茶几、床头柜、单椅使用 Poly Haven CC0 扫描模型（1K 贴图，异步加载，失败时回落程序化版本）。
 - 支持逐房间硬装（地板/墙面/砖规格/阳台围护/洗手台侧墙）、家具摆放、布局存档、中英双语。
-- 部署在自有服务器同一域名的 `/renovation/` 子路径（GitHub Actions 构建后 rsync 到服务器），因此 Vite `base` 为 `/renovation/`。
+- 部署在自有服务器同一域名的 `/renovation/` 子路径（GitHub Actions 构建后 rsync 到服务器），同一工作流还会把同一份 `dist/` 发布到 GitHub Pages（`https://chuxia98.github.io/renovation/`），因此 Vite `base` 为 `/renovation/`。
 
 ## 常用命令
 
