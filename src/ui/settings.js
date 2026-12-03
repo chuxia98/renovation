@@ -2,7 +2,7 @@ import { setLang, getLang, t } from '../i18n.js';
 import { formatHour } from '../core/dayNight.js';
 import { applyGlossyEnv } from '../furniture.js';
 import { scene, envTexture } from '../core/scene.js';
-import { TV_DEFAULT_URL, onTvError, setTvEnabled, setTvUrl } from '../core/tvPlayer.js';
+import { TV_DEFAULT_URL, onTvError, setTvEnabled, setTvMuted, setTvUrl } from '../core/tvPlayer.js';
 import { toast } from './toast.js';
 
 const ENV_KEY = 'hourse-env-v1';
@@ -16,6 +16,7 @@ const envToggle = document.getElementById('env-toggle');
 const ventToggle = document.getElementById('vent-toggle');
 const tvSettings = document.getElementById('tv-settings');
 const tvToggle = document.getElementById('tv-toggle');
+const tvSoundToggle = document.getElementById('tv-sound-toggle');
 const tvUrl = document.getElementById('tv-url');
 const daylightRange = document.getElementById('daylight-range');
 const daylightTime = document.getElementById('daylight-time');
@@ -104,23 +105,29 @@ export function initSettings({
     // 只有用户手动改过地址才覆盖配置里的默认值
     let overrideUrl = typeof saved?.url === 'string' && saved.url.trim() ? saved.url.trim() : '';
     tvToggle.checked = saved?.on === true;
+    // 声音默认关闭，只认显式的 sound: true
+    tvSoundToggle.checked = saved?.sound === true;
     tvUrl.value = overrideUrl || defaultStream;
     onTvError(() => toast(t('toast.tvFailed')));
     function saveTvState() {
+      const state = { on: tvToggle.checked };
+      if (overrideUrl) state.url = overrideUrl;
+      if (tvSoundToggle.checked) state.sound = true;
       try {
-        localStorage.setItem(TV_KEY, JSON.stringify(
-          overrideUrl
-            ? { on: tvToggle.checked, url: overrideUrl }
-            : { on: tvToggle.checked },
-        ));
+        localStorage.setItem(TV_KEY, JSON.stringify(state));
       } catch {
         /* localStorage 不可用时静默跳过 */
       }
     }
+    setTvMuted(!tvSoundToggle.checked);
     setTvUrl(tvUrl.value);
     if (tvToggle.checked) setTvEnabled(true);
     tvToggle.addEventListener('change', () => {
       setTvEnabled(tvToggle.checked);
+      saveTvState();
+    });
+    tvSoundToggle.addEventListener('change', () => {
+      setTvMuted(!tvSoundToggle.checked);
       saveTvState();
     });
     tvUrl.addEventListener('change', () => {

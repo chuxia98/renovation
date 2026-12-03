@@ -7,6 +7,8 @@ export const TV_DEFAULT_URL = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 let root = null;
 let enabled = false;
 let url = TV_DEFAULT_URL;
+// 默认静音：浏览器只允许静音视频自动起播，声音由设置面板手动开启
+let muted = true;
 let video = null;
 let videoMaterial = null;
 let hls = null;
@@ -26,7 +28,7 @@ function ensureVideo() {
   video = document.createElement('video');
   // 跨域流必须带 CORS 头，否则 WebGL 拒绝上传视频帧
   video.crossOrigin = 'anonymous';
-  video.muted = true;
+  video.muted = muted;
   video.playsInline = true;
   video.loop = true;
   video.preload = 'auto';
@@ -83,6 +85,17 @@ function isHlsSource(src) {
   }
 }
 
+// 有声自动播放可能被浏览器拒绝，此时退回静音起播，避免整块电视失效
+async function playVideo() {
+  try {
+    await video.play();
+  } catch (err) {
+    if (video.muted) throw err;
+    video.muted = true;
+    await video.play();
+  }
+}
+
 async function startPlayback() {
   stopPlayback();
   const token = loadToken;
@@ -90,7 +103,7 @@ async function startPlayback() {
     // mp4/webm 直接交给 <video>，不加载 hls.js
     if (!isHlsSource(url)) {
       video.src = url;
-      await video.play();
+      await playVideo();
       return;
     }
     const { default: Hls } = await import('hls.js');
@@ -107,7 +120,7 @@ async function startPlayback() {
     } else {
       throw new Error('HLS is not supported in this browser');
     }
-    await video.play();
+    await playVideo();
   } catch {
     if (token === loadToken && enabled) fail();
   }
@@ -123,6 +136,11 @@ export function setTvEnabled(on) {
     stopPlayback();
     applyMaterials();
   }
+}
+
+export function setTvMuted(next) {
+  muted = !!next;
+  if (video) video.muted = muted;
 }
 
 export function setTvUrl(next) {
