@@ -71,6 +71,46 @@
   box-shadow: 0 16px 36px rgba(224, 169, 109, 0.3);
 }
 
+/* 资源加载中：隐藏入口按钮与按键提示，显示进度 */
+#overlay.booting #btn-start,
+#overlay.booting .keys {
+  display: none;
+}
+
+#overlay:not(.booting) .boot {
+  display: none;
+}
+
+.boot-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+}
+
+.boot-pct {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.boot-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(243, 238, 230, 0.12);
+  overflow: hidden;
+}
+
+.boot-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #edbd87, var(--accent));
+  transition: width 0.3s ease;
+}
+
 .keys {
   display: flex;
   flex-wrap: wrap;

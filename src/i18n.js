@@ -165,6 +165,8 @@ export const DICT = {
     'settings.title': 'Settings',
     'settings.language': 'Language',
     'settings.env': 'Environment light',
+    'settings.hdri': 'HDR environment',
+    'settings.hdriFailed': 'Failed to load HDR environment',
     'settings.vent': 'East vent louver',
     'settings.tv': 'TV live stream',
     'settings.tvSound': 'TV sound',
@@ -192,6 +194,7 @@ export const DICT = {
     'photo.close': 'Exit (Esc)',
 
     'overlay.kicker': 'Three.js · Real-time 3D',
+    'overlay.loading': 'Loading assets…',
     'overlay.title': 'Unit 02 · Building 2',
     'overlay.desc': 'A three-bedroom apartment rebuilt 1:1 from the floor plan. Walk through the living room and bedrooms, then furnish it your way — every change is saved locally.',
     'overlay.start': 'Enter Walkthrough',
@@ -439,6 +442,8 @@ export const DICT = {
     'settings.title': '设置',
     'settings.language': '语言',
     'settings.env': '环境光',
+    'settings.hdri': 'HDR 环境贴图',
+    'settings.hdriFailed': 'HDR 环境贴图加载失败',
     'settings.vent': '东墙百叶风口',
     'settings.tv': '电视直播',
     'settings.tvSound': '电视声音',
@@ -466,6 +471,7 @@ export const DICT = {
     'photo.close': '退出（Esc）',
 
     'overlay.kicker': 'Three.js · 实时 3D',
+    'overlay.loading': '正在加载资源…',
     'overlay.title': '02 单元 · 2 号楼',
     'overlay.desc': '按户型图 1:1 还原的三居室。漫步客厅与卧室，再按你的方式布置家具——所有改动都会保存在本地。',
     'overlay.start': '进入漫游',

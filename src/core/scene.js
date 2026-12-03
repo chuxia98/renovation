@@ -30,20 +30,26 @@ scene.fog = new THREE.Fog(0xe4edf2, 22, 95);
 export const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.05, 220);
 
 // 真实晴天 HDRI：Poly Haven / Kloofendal 48d Partly Cloudy (Pure Sky), CC0
-const pmrem = new THREE.PMREMGenerator(renderer);
-pmrem.compileEquirectangularShader();
-const hdri = await new RGBELoader().loadAsync(
-  `${import.meta.env.BASE_URL}hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr`,
-);
-export const envTexture = pmrem.fromEquirectangular(hdri).texture;
-scene.environment = envTexture;
-// 环境贴图既补窗边漫射，也给地板/玻璃提供真实方向的反射；
-// 强度由 dayNight 按时段覆盖，这里只给初始值
-scene.environmentIntensity = 0.5;
-pmrem.dispose();
+// 默认不下载：设置里开启 HDR 环境贴图后才按需加载，省掉首屏 2.1MB
+export let envTexture = null;
+export let hdriTexture = null;
+let hdriLoading = null;
 
-hdri.mapping = THREE.EquirectangularReflectionMapping;
-setSkyTexture(hdri);
-
-// 保留未预滤波的等距柱状全景：PMREM 纹理无法直接给路径追踪器采样
-export const hdriTexture = hdri;
+export function loadHdri() {
+  if (hdriLoading) return hdriLoading;
+  hdriLoading = (async () => {
+    const hdri = await new RGBELoader().loadAsync(
+      `${import.meta.env.BASE_URL}hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr`,
+    );
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    envTexture = pmrem.fromEquirectangular(hdri).texture;
+    pmrem.dispose();
+    hdri.mapping = THREE.EquirectangularReflectionMapping;
+    setSkyTexture(hdri);
+    hdriTexture = hdri;
+    return { envTexture, hdriTexture };
+  })();
+  hdriLoading.catch(() => { hdriLoading = null; });
+  return hdriLoading;
+}

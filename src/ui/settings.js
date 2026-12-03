@@ -1,11 +1,12 @@
 import { setLang, getLang, t } from '../i18n.js';
 import { formatHour } from '../core/dayNight.js';
 import { applyGlossyEnv } from '../furniture.js';
-import { scene, envTexture } from '../core/scene.js';
+import { scene, envTexture, loadHdri } from '../core/scene.js';
 import { TV_DEFAULT_URL, onTvError, setTvEnabled, setTvMuted, setTvUrl } from '../core/tvPlayer.js';
 import { toast } from './toast.js';
 
 const ENV_KEY = 'hourse-env-v1';
+const HDRI_KEY = 'hourse-hdri-v1';
 const VENT_KEY = 'hourse-vent-v1';
 const TV_KEY = 'hourse-tv-v1';
 
@@ -13,6 +14,7 @@ const settingsBtn = document.getElementById('btn-settings');
 const settingsPanel = document.getElementById('settings-panel');
 const langSelect = document.getElementById('lang-select');
 const envToggle = document.getElementById('env-toggle');
+const hdriToggle = document.getElementById('hdri-toggle');
 const ventToggle = document.getElementById('vent-toggle');
 const tvSettings = document.getElementById('tv-settings');
 const tvToggle = document.getElementById('tv-toggle');
@@ -30,13 +32,15 @@ export function initSettings({
 }) {
   function applyEnvLight(on) {
     // 关掉环境光只影响天空补光与反射，窗外天空保持不变
-    scene.environment = on ? envTexture : null;
+    // HDR 默认未下载，只有开关开启并加载完成后才有可用的环境贴图
+    const tex = on && hdriToggle.checked ? envTexture : null;
+    scene.environment = tex;
     for (const light of daylightLights) light.visible = on;
     for (const mat of glossyMaterials) {
-      mat.envMap = on ? envTexture : null;
+      mat.envMap = tex;
       mat.needsUpdate = true;
     }
-    applyGlossyEnv(on ? envTexture : null);
+    applyGlossyEnv(tex);
   }
 
   function syncDaylight(hour = dayNight.hour) {
@@ -57,11 +61,34 @@ export function initSettings({
   });
 
   envToggle.checked = localStorage.getItem(ENV_KEY) !== 'off';
-  applyEnvLight(envToggle.checked);
   envToggle.addEventListener('change', () => {
     applyEnvLight(envToggle.checked);
     localStorage.setItem(ENV_KEY, envToggle.checked ? 'on' : 'off');
   });
+
+  // HDR 环境贴图默认关闭：只有开启时才按需下载 2.1MB 的 HDRI
+  hdriToggle.checked = localStorage.getItem(HDRI_KEY) === 'on';
+  async function syncHdri(download) {
+    if (download && !envTexture) {
+      hdriToggle.disabled = true;
+      try {
+        await loadHdri();
+      } catch {
+        hdriToggle.checked = false;
+        localStorage.setItem(HDRI_KEY, 'off');
+        toast(t('settings.hdriFailed'));
+      }
+      hdriToggle.disabled = false;
+    }
+    applyEnvLight(envToggle.checked);
+  }
+  hdriToggle.addEventListener('change', () => {
+    localStorage.setItem(HDRI_KEY, hdriToggle.checked ? 'on' : 'off');
+    syncHdri(hdriToggle.checked);
+  });
+  // 上次开启过的用户刷新后自动下载；默认关闭时不发起任何请求
+  if (hdriToggle.checked) syncHdri(true);
+  else applyEnvLight(envToggle.checked);
 
   // 百叶风口默认关闭（关闭时洞口由墙板补实）
   ventToggle.checked = localStorage.getItem(VENT_KEY) === 'on';

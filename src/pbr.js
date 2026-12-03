@@ -53,7 +53,7 @@ function neutralTexture(tex) {
 
 const NEUTRAL = new Set(['oak', 'walnut', 'linen', 'weave', 'boucle', 'steel']);
 
-export async function loadPbr() {
+export async function loadPbr(onProgress) {
   const loader = new THREE.TextureLoader();
   const entries = await Promise.all(
     Object.entries(FILES).map(async ([id, files]) => {
@@ -68,6 +68,7 @@ export async function loadPbr() {
         tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         tex.anisotropy = ANISO;
       }
+      onProgress?.();
       return [id, { color, normal, rough }];
     }),
   );

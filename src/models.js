@@ -73,7 +73,7 @@ export function scanFurniture(key) {
   return model ? model.clone(true) : null;
 }
 
-export function loadFurnitureModels() {
+export function loadFurnitureModels(onProgress) {
   if (loading) return loading;
   loading = (async () => {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
@@ -86,6 +86,8 @@ export function loadFurnitureModels() {
         } catch (err) {
           // 资源缺失或网络异常时静默回落，不阻塞进入漫游
           console.warn('[models] failed to load', key, err);
+        } finally {
+          onProgress?.();
         }
       }),
     );

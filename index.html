@@ -41,6 +41,10 @@
           <input id="env-toggle" class="switch" type="checkbox" />
         </div>
         <div class="settings-row">
+          <label for="hdri-toggle" data-i18n="settings.hdri">HDR environment</label>
+          <input id="hdri-toggle" class="switch" type="checkbox" />
+        </div>
+        <div class="settings-row">
           <label for="vent-toggle" data-i18n="settings.vent">East vent louver</label>
           <input id="vent-toggle" class="switch" type="checkbox" />
         </div>
@@ -303,11 +307,18 @@
       </svg>
     </button>
 
-    <div id="overlay">
+    <div id="overlay" class="booting">
       <div class="panel">
         <div class="kicker" data-i18n="overlay.kicker">Three.js · Real-time 3D</div>
         <h1 data-i18n="overlay.title">Unit 02 · Building 2</h1>
         <p data-i18n="overlay.desc">A three-bedroom apartment rebuilt 1:1 from the floor plan. Walk through the living room and bedrooms, then furnish it your way — every change is saved locally.</p>
+        <div id="boot" class="boot">
+          <div class="boot-head">
+            <span data-i18n="overlay.loading">Loading assets…</span>
+            <span id="boot-pct" class="boot-pct">0%</span>
+          </div>
+          <div class="boot-bar"><i id="boot-fill"></i></div>
+        </div>
         <button id="btn-start" data-i18n="overlay.start">Enter Walkthrough</button>
         <div class="keys keys-desktop">
           <span data-i18n-html="overlay.keys.move"><b>W A S D</b> Move</span>

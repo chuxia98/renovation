@@ -9,7 +9,7 @@ import { bindApartment } from './style.js';
 import { loadPbr } from './pbr.js';
 import { loadFurnitureModels } from './models.js';
 import {
-  renderer, scene, camera, envTexture, hdriTexture, invalidateShadows,
+  renderer, scene, camera, envTexture, loadHdri, invalidateShadows,
 } from './core/scene.js';
 import { createDayNight } from './core/dayNight.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -40,7 +40,32 @@ import {
 
 const isTouch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 
-await Promise.all([loadPbr(), loadFurnitureModels()]);
+// ---------- 启动加载进度 ----------
+// 贴图 8 组 + 扫描模型 4 件，按完成数推进；首帧渲染完成后才开放入口
+const overlayEl = document.getElementById('overlay');
+const bootFill = document.getElementById('boot-fill');
+const bootPct = document.getElementById('boot-pct');
+const BOOT_TASKS = 12;
+let bootDone = 0;
+let booted = false;
+
+function bootSetPercent(pct) {
+  bootFill.style.width = `${pct}%`;
+  bootPct.textContent = `${pct}%`;
+}
+
+function bootTaskDone() {
+  bootDone += 1;
+  bootSetPercent(8 + Math.round((bootDone / BOOT_TASKS) * 82));
+}
+
+// 先应用语言，让加载文案（中/英）立刻生效
+initLang();
+applyStatic();
+bootSetPercent(8);
+
+await Promise.all([loadPbr(bootTaskDone), loadFurnitureModels(bootTaskDone)]);
+bootSetPercent(92);
 applyFurnitureTextures();
 
 const {
@@ -184,7 +209,7 @@ if (import.meta.env.DEV) window.__hourseDebug = { controls, camera, scene, compo
 
 const photoMode = createPhotoMode({
   renderer, scene, camera, controls,
-  sun: lights.sun, sky: lights.sky, hdriTexture,
+  sun: lights.sun, sky: lights.sky, loadHdri,
 });
 
 // ---------- HUD ----------
@@ -198,8 +223,6 @@ const fpsEl = document.getElementById('fps');
 const hintEl = document.getElementById('hint');
 const barSubEl = document.querySelector('.bar-sub');
 const exitBtnEl = document.getElementById('btn-exit');
-
-initLang();
 
 // 跨模块运行时钩子：触屏复位与模式标签由各自模块回填
 const ctx = { resetJoystick: () => {}, updateModeLabel: () => {} };
@@ -550,6 +573,13 @@ function loop(now) {
   }
 
   composer.render();
+
+  // 首帧完成后关闭加载层，显示入口按钮
+  if (!booted) {
+    booted = true;
+    bootSetPercent(100);
+    overlayEl.classList.remove('booting');
+  }
 }
 
 requestAnimationFrame(loop);

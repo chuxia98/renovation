@@ -18,7 +18,7 @@ function activeMaterials(object, list, seen) {
   }
 }
 
-export function createPhotoMode({ renderer, scene, camera, controls, sun, sky, hdriTexture }) {
+export function createPhotoMode({ renderer, scene, camera, controls, sun, sky, loadHdri }) {
   const overlay = document.getElementById('photo-mode');
   const statusEl = document.getElementById('photo-status');
   const saveBtn = document.getElementById('photo-save');
@@ -170,8 +170,10 @@ export function createPhotoMode({ renderer, scene, camera, controls, sun, sky, h
       controls.enabled = false;
 
       // 光追直接采样原始等距柱状 HDR；背景亮度随当前日照时刻压暗
-      scene.environment = hdriTexture;
-      scene.background = hdriTexture;
+      // HDR 默认不下载，进入照片模式时才按需加载
+      const hdri = (await loadHdri()).hdriTexture;
+      scene.environment = hdri;
+      scene.background = hdri;
       scene.backgroundIntensity = Math.max(0.03, sun.intensity / 1.7);
 
       setStatus(t('photo.building'));
