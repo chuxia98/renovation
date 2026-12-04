@@ -612,12 +612,14 @@ function loop(now) {
     }
   }
 
+  // 按实测帧率调整渲染分辨率，在档位上限的 50%–100% 之间浮动。
+  // 动态分辨率会重建画布与离屏 RT（setSize 会清空画布），必须在渲染前完成：
+  // 放在渲染之后会让刚画好的这一帧被清空，表现为整屏闪一下
+  quality.update(now);
+
   // 流畅档绕过 composer：少掉 MSAA 离屏 RT、泛光、调色与 FXAA 四趟全屏开销
   if (quality.post) composer.render();
   else renderer.render(scene, camera);
-
-  // 按实测帧率调整渲染分辨率，在档位上限的 50%–100% 之间浮动
-  quality.update(now);
 
   // 首帧完成后关闭加载层，显示入口按钮
   if (!booted) {
