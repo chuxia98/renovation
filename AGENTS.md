@@ -62,7 +62,7 @@ npm run preview -- --port 5179 --strictPort
 ### 资源与部署
 
 - 加载 `public/` 资源必须加 `import.meta.env.BASE_URL` 前缀，禁止以 `/` 开头的绝对路径。
-- 运行时开关读取 `<meta name="hourse-config">` 指向的配置文件（默认同域 `config.json`，即服务器部署目录下该文件）：`tv` 控制电视直播入口显隐，`tvUrl` 指定默认 m3u8 地址；文件缺失、读取失败或 `tv` 非 `true` 时隐藏。部署 rsync 已 `--exclude=config.json`，该文件不会被覆盖或删除。
+- 运行时开关读取 `<meta name="hourse-config">` 指向的配置文件（默认同域 `config.json`，即服务器部署目录下该文件）：`tv` 控制电视直播入口显隐，`tvUrl` 指定默认 m3u8 地址；文件缺失、读取失败或 `tv` 非 `true` 时隐藏（例外：运行在 `*.github.io` 的 GitHub Pages 部署直接显示该入口）。部署 rsync 已 `--exclude=config.json`，该文件不会被覆盖或删除。
 - 只引入 CC0 资产，并在两份 `CREDITS.md` 登记来源。
 - 3D 模型只允许 CC0 扫描资产（当前为 Poly Haven，1K 贴图），新增模型必须登记两份 `CREDITS.md`，并在加载失败时回落程序化版本；体量控制优先（贴图压到 512 的规则见 `pbr.js` / `textures.js`）。
 

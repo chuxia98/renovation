@@ -184,11 +184,13 @@ export function initSettings({
   });
 
   // 电视直播默认关闭，打开后才按需加载 hls.js 并播放
-  // 是否显示与默认流地址由 <meta name="hourse-config"> 指向的服务器配置文件决定：
+  // GitHub Pages 部署不依赖服务器配置文件，直接显示入口；
+  // 云服务器仍由 <meta name="hourse-config"> 指向的配置文件决定：
   // 只有显式写入 "tv": true 才显示；"tvUrl" 为默认视频地址（HLS 或 mp4）。
-  // 文件缺失、跨域失败或格式错误一律隐藏
+  // 文件缺失、跨域失败或格式错误时，GitHub Pages 保持显示，其余环境隐藏
+  const isGithubPages = /(^|\.)github\.io$/i.test(location.hostname);
   async function initTv() {
-    let visible = false;
+    let visible = isGithubPages;
     let defaultStream = TV_DEFAULT_URL;
     try {
       const meta = document.querySelector('meta[name="hourse-config"]');
@@ -197,11 +199,11 @@ export function initSettings({
       const res = await fetch(endpoint, { cache: 'no-store' });
       if (res.ok) {
         const config = await res.json();
-        visible = config?.tv === true;
+        visible = visible || config?.tv === true;
         if (typeof config?.tvUrl === 'string' && config.tvUrl.trim()) defaultStream = config.tvUrl.trim();
       }
     } catch {
-      /* 配置读不到时保持隐藏 */
+      /* 配置读不到时保持当前可见性 */
     }
     if (!visible) {
       tvSettings.classList.add('hidden');
