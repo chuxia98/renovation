@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildApartment } from './build.js';
 import { PlayerControls } from './player.js';
 import { applyFurnitureTextures, applyGlossyEnv } from './furniture.js';
-import { START } from './plan.js';
+import { START, FLOORS, mx, mz } from './plan.js';
 import { createMinimap, createRadar } from './minimap.js';
 import { t, applyStatic, initLang, onLangChange } from './i18n.js';
 import { bindApartment } from './style.js';
@@ -206,6 +206,23 @@ quality = createQuality({
 // ---------- 第一人称控制 ----------
 
 const controls = new PlayerControls(camera, renderer.domElement, colliders, START);
+// 抬高视角只用于在室内俯看户型；站在室外（含入户平台）时保留屋顶，
+// 否则屋顶被隐藏后飘窗、外墙与屋顶的收口都看不到
+const ceilingNodes = [];
+scene.traverse((node) => {
+  if (node.userData.overviewCeiling) ceilingNodes.push(node);
+});
+const insidePlan = (x, z) => FLOORS.some((f) => f.room !== 'porch'
+  && x >= mx(f.x1) && x <= mx(f.x2) && z >= mz(f.z1) && z <= mz(f.z2));
+let roofHidden = false;
+function updateRoofVisibility() {
+  const hide = controls.overviewActive && insidePlan(controls.pos.x, controls.pos.z);
+  if (hide === roofHidden) return;
+  roofHidden = hide;
+  for (const node of ceilingNodes) node.visible = !hide;
+  invalidateShadows();
+}
+controls.onOverviewChange = updateRoofVisibility;
 // 开发模式下暴露相机，便于按拾取报告里的机位复现视角
 if (import.meta.env.DEV) window.__hourseDebug = { controls, camera, scene, composer, renderer, dayNight, quality };
 
@@ -250,12 +267,15 @@ const radar = createRadar(document.getElementById('radar-canvas'), getMapState);
 const FOV_MIN = 28;
 const FOV_MAX = 85;
 let targetFov = camera.fov;
+let targetOverviewDistance = 0;
 
 renderer.domElement.addEventListener('wheel', (e) => {
   if (!overlay.classList.contains('gone')) return;
   e.preventDefault();
   const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1);
   targetFov = THREE.MathUtils.clamp(targetFov * Math.exp(delta * 0.0012), FOV_MIN, FOV_MAX);
+  targetOverviewDistance = THREE.MathUtils.clamp(targetOverviewDistance + delta * 0.012, 0, 12);
+  controls.setOverviewDistance(targetOverviewDistance);
 }, { passive: false });
 
 // ---------- 面板 / 设置 / 家具模式 ----------
@@ -564,6 +584,7 @@ function loop(now) {
   last = now;
 
   controls.update(dt);
+  updateRoofVisibility();
   updateInteractions(dt);
   dayNight.update(dt);
 

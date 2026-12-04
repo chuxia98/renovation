@@ -590,7 +590,7 @@ export function createFloorMaterial(kind, w, d, cfg = {}) {
   });
 }
 
-export function createWallMaterial(cfg = {}) {
+export function createWallMaterial(cfg = {}, { ceilingCut = true } = {}) {
   const conf = { ...WALL_DEFAULT, ...cfg };
   const map = wallTexture(conf);
   const plaster = pbrSet('plaster');
@@ -605,7 +605,7 @@ export function createWallMaterial(cfg = {}) {
     );
     normalMap = toTexture(relief.normal, 1, false);
   }
-  return new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     map,
     normalMap,
     // 灰泥起伏只保留很轻的一层；贴图强度过大近看像墙纸颗粒
@@ -616,6 +616,35 @@ export function createWallMaterial(cfg = {}) {
     metalness: 0,
     envMapIntensity: 0.3,
   });
+  // 墙脚/墙顶的间接光衰减：没有 GI 时，大面积白墙从地到顶一样亮，
+  // 房间会像没有体积的盒子；这里只压间接光，让墙面近地面与吊顶的一小段自然变暗。
+  // 另外吊顶底面与墙顶齐平，太阳阴影的边界正好压在转角上，PCFSoft 会在墙顶
+  // 压出一排锯齿亮线，看起来像墙和顶之间有缝；室内直射阳光不可能到达距吊顶
+  // 几厘米内的墙面（窗顶低于 2.6m），直接剔除这段直射光。
+  // 注意：必须挂在 createWallMaterial 上，style.js 会用它替换逐房间墙面材质，
+  // 只写在 build.js 的 wallMat 上不会作用到实际墙体。
+  // ceilingCut=false 用于屋顶：屋顶在室外接受直射阳光，不能剔除 y>2.83 的直射光。
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vWallY;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvWallY = (modelMatrix * vec4(transformed, 1.0)).y;'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWallY;')
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+        float wallShade = (0.78 + 0.22 * smoothstep(0.0, 0.9, vWallY))
+          * (0.9 + 0.1 * (1.0 - smoothstep(2.35, 2.85, vWallY)));
+        float ceilCut = ${ceilingCut ? 'smoothstep(2.83, 2.885, vWallY)' : '0.0'};
+        reflectedLight.directDiffuse *= wallShade * (1.0 - ceilCut);
+        reflectedLight.indirectDiffuse *= wallShade;
+        reflectedLight.indirectSpecular *= wallShade;`
+      );
+  };
+  return mat;
 }
 
 // ---------- 天空 ----------

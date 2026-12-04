@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FLOORS, mx, mz } from './plan.js';
 
 const EYE = 1.62;
 const RADIUS = 0.26;
@@ -12,8 +13,16 @@ export class PlayerControls {
     this.dom = dom;
     this.colliders = colliders;
     this.pos = new THREE.Vector3(spawn.x, EYE, spawn.z);
+    this.lastWalkablePos = this.pos.clone();
+    this.walkableRects = FLOORS.map((floor) => ({
+      x1: mx(floor.x1), x2: mx(floor.x2), z1: mz(floor.z1), z2: mz(floor.z2),
+    }));
     this.yaw = spawn.yaw ?? 0;
     this.pitch = spawn.pitch ?? 0;
+    this.overviewDistance = 0;
+    this.targetOverviewDistance = 0;
+    this.overviewActive = false;
+    this.onOverviewChange = null;
     this.velX = 0;
     this.velZ = 0;
     this.bob = 0;
@@ -112,9 +121,14 @@ export class PlayerControls {
   teleport(x, z) {
     this.pos.x = x;
     this.pos.z = z;
+    this.lastWalkablePos.set(x, EYE, z);
     this.velX = 0;
     this.velZ = 0;
     this.camera.position.set(x, EYE, z);
+  }
+
+  setOverviewDistance(distance) {
+    this.targetOverviewDistance = THREE.MathUtils.clamp(distance, 0, 12);
   }
 
   // 虚拟摇杆：x 为右向，y 为前向，范围 -1..1
@@ -132,13 +146,18 @@ export class PlayerControls {
     return false;
   }
 
-  move(dx, dz) {
+  isWalkable(x, z) {
+    return !this.hit(x, z) && this.walkableRects.some((r) =>
+      x >= r.x1 && x <= r.x2 && z >= r.z1 && z <= r.z2);
+  }
+
+  move(dx, dz, ignoreCollisions = false) {
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.08));
     const sx = dx / steps;
     const sz = dz / steps;
     for (let i = 0; i < steps; i++) {
-      if (!this.hit(this.pos.x + sx, this.pos.z)) this.pos.x += sx;
-      if (!this.hit(this.pos.x, this.pos.z + sz)) this.pos.z += sz;
+      if (ignoreCollisions || !this.hit(this.pos.x + sx, this.pos.z)) this.pos.x += sx;
+      if (ignoreCollisions || !this.hit(this.pos.x, this.pos.z + sz)) this.pos.z += sz;
     }
   }
 
@@ -173,7 +192,10 @@ export class PlayerControls {
     this.velZ += (targetZ - this.velZ) * k;
 
     if (Math.abs(this.velX) > 0.001 || Math.abs(this.velZ) > 0.001) {
-      this.move(this.velX * dt, this.velZ * dt);
+      this.move(this.velX * dt, this.velZ * dt, this.overviewActive);
+    }
+    if (!this.overviewActive && this.isWalkable(this.pos.x, this.pos.z)) {
+      this.lastWalkablePos.copy(this.pos);
     }
 
     const planar = Math.hypot(this.velX, this.velZ);
@@ -182,7 +204,24 @@ export class PlayerControls {
     }
     const bobY = Math.sin(this.bob * Math.PI) * 0.022 * Math.min(1, planar / WALK);
 
-    this.camera.position.set(this.pos.x, EYE + bobY, this.pos.z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.overviewDistance += (this.targetOverviewDistance - this.overviewDistance) * Math.min(1, dt * 3.5);
+    const zoom = this.overviewDistance;
+    const overviewActive = zoom > 0.35;
+    if (overviewActive !== this.overviewActive) {
+      this.overviewActive = overviewActive;
+      if (overviewActive) this.lastWalkablePos.copy(this.pos);
+      else if (!this.isWalkable(this.pos.x, this.pos.z)) this.pos.copy(this.lastWalkablePos);
+      this.onOverviewChange?.(overviewActive);
+    }
+    const lift = zoom * 0.75;
+    this.camera.position.set(
+      this.pos.x,
+      EYE + bobY + lift,
+      this.pos.z,
+    );
+    const overviewPitch = zoom > 0.01
+      ? -Math.atan2(EYE + lift - 0.6, 3.2 + zoom * 0.42)
+      : 0;
+    this.camera.rotation.set(overviewPitch + this.pitch, this.yaw, 0);
   }
 }

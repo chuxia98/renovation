@@ -133,7 +133,7 @@ export function createDayNight({
     scene.fog.color.copy(s.fogColor);
     scene.environmentIntensity = s.envIntensity;
 
-    // 窗洞点光源只补近窗区域，强度随太阳高度变化；手机流畅档会整体隐藏它们
+    // 保留统一光源接口；当前窗户不创建无阴影补光，以免光线穿墙
     for (const l of windowLights) {
       l.color.copy(s.windowColor);
       l.intensity = l.userData.off ? 0 : l.userData.basePower * (s.windowPower / BASE_WINDOW);

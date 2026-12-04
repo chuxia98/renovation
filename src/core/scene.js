@@ -27,7 +27,9 @@ export function invalidateShadows() {
 export const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xe4edf2, 22, 95);
 
-export const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.05, 220);
+// 场景最大有效视距由天空壳层（半径 90m）和雾（95m）决定；
+// 收紧深度范围，减少俯视远景中相邻墙面/地面的深度精度闪烁。
+export const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.1, 130);
 
 // 真实晴天 HDRI：Poly Haven / Kloofendal 48d Partly Cloudy (Pure Sky), CC0
 // 默认不下载：设置里开启 HDR 环境贴图后才按需加载，省掉首屏 2.1MB

@@ -102,7 +102,7 @@ export function createQuality({
     applyResolution();
     // 泛光与后处理绑定：低档直接跳过整条 composer 链路
     if (bloom) bloom.enabled = level !== 'low' && preset.bloom;
-    // 流畅档关闭窗洞点光源（每多一盏逐像素光源手机都更吃力）
+    // 各画质档位统一应用窗洞补光可见性（当前没有无阴影窗洞补光）
     for (const light of windowLights ?? []) light.visible = preset.post;
     onChange?.(level, preset);
     if (sun) {

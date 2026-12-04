@@ -60,19 +60,26 @@ export function buildApartment(scene, envTexture) {
   // L 形拐角（两墙互相抵接结束）：端头埋到中心线会留下全高竖缝，
   // 改为贴支承墙外表面内退 1px，拐角闭合且不共面
   const wallsGeo = WALLS.map((w) => {
-    const snap = (end) => {
+    const snap = (end, isFrom) => {
+      let support = null;
+      let closest = Infinity;
       for (const p of WALLS) {
         if (p.o === w.o) continue;
-        if (w.at < p.from - 1 || w.at > p.to + 1) continue;
-        if (Math.abs(end - p.at) > p.t / 2 + 1) continue;
-        const mutual = Math.abs(p.from - w.at) <= w.t / 2 + 1 || Math.abs(p.to - w.at) <= w.t / 2 + 1;
-        if (!mutual || end < p.at) return p.at;
-        const far = p.at + p.t / 2;
-        return Math.abs(end - far) <= 0.75 ? far - 1 : end;
+        // Include wall thickness in both axes: endpoints that meet at the
+        // visible faces can still be a few pixels apart at their centerlines.
+        if (w.at < p.from - w.t / 2 - 1 || w.at > p.to + w.t / 2 + 1) continue;
+        const distance = Math.abs(end - p.at);
+        if (distance > (p.t + w.t) / 2 + 1 || distance >= closest) continue;
+        support = p;
+        closest = distance;
       }
-      return end;
+      if (!support) return end;
+      // Embed the end just inside the far face of the supporting wall. This
+      // seals the joint while keeping the terminating wall's end cap hidden.
+      const overlap = Math.min(0.25, support.t / 4);
+      return support.at + (isFrom ? -1 : 1) * (support.t / 2 - overlap);
     };
-    return { ...w, from: snap(w.from), to: snap(w.to) };
+    return { ...w, from: snap(w.from, true), to: snap(w.to, false) };
   });
 
   // 其他方向的墙体在本墙上的交点，用于把长墙切成单房间段
@@ -96,29 +103,11 @@ export function buildApartment(scene, envTexture) {
 
   // ---------- 材质 ----------
 
+  // 墙面材质自带的墙脚/墙顶光衰与吊顶交界处理见 createWallMaterial()
   const wallMat = createWallMaterial();
-  // 墙脚/墙顶的间接光衰减：没有 GI 时，大面积白墙从地到顶一样亮，
-  // 房间会像没有体积的盒子；这里只压间接光（不压阳光光斑），
-  // 让墙面靠近地面与吊顶的一小段自然变暗
-  wallMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vWallY;')
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvWallY = (modelMatrix * vec4(transformed, 1.0)).y;'
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vWallY;')
-      .replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
-        float wallShade = (0.78 + 0.22 * smoothstep(0.0, 0.9, vWallY))
-          * (0.9 + 0.1 * (1.0 - smoothstep(2.35, 2.85, vWallY)));
-        reflectedLight.directDiffuse *= wallShade;
-        reflectedLight.indirectDiffuse *= wallShade;
-        reflectedLight.indirectSpecular *= wallShade;`
-      );
-  };
+  // 屋顶的顶面与外侧立面与墙体同材质；关掉墙顶剔除直射光，
+  // 否则屋顶顶面在阳光下会被压暗
+  const roofMat = createWallMaterial({}, { ceilingCut: false });
   // 暖白哑光顶面，靠轻微自发光补足室内漫反射
   const ceilMat = new THREE.MeshStandardMaterial({
     color: 0xefe9df, roughness: 0.97, emissive: 0xeee6d9, emissiveIntensity: 0.2,
@@ -148,65 +137,6 @@ export function buildApartment(scene, envTexture) {
       '#include <lights_fragment_end>\n\treflectedLight.directSpecular = vec3( 0.0 );'
     );
   };
-  // 阳台薄纱帘：半透明暖白，轻微自发光模拟背光透射
-  const sheerMat = new THREE.MeshStandardMaterial({
-    color: 0xf4ecdd,
-    roughness: 0.94,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.7,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    emissive: 0xfff3e2,
-    emissiveIntensity: 0.3,
-    envMapIntensity: 0.15,
-  });
-  // 卧室凸窗的纱帘再透一点，保留窗景的层次
-  const sheerSoftMat = sheerMat.clone();
-  sheerSoftMat.opacity = 0.26;
-  sheerSoftMat.emissiveIntensity = 0.12;
-  // 阳台两侧落地布帘：略带硬挺的亚麻质感
-  const drapeMat = new THREE.MeshStandardMaterial({
-    color: 0xd8ccb7,
-    roughness: 0.96,
-    metalness: 0,
-    side: THREE.DoubleSide,
-    envMapIntensity: 0.3,
-  });
-
-  // 凸窗洞口挂纱帘：axis='z' 表示帘面在 x=plane 上、沿 z 展开
-  function addBayCurtain(axis, plane, a0, a1, base, top) {
-    const span = a1 - a0;
-    const cols = Math.max(20, Math.round(span / 0.11));
-    const pos = [];
-    const uv = [];
-    const idx = [];
-    for (let i = 0; i <= cols; i++) {
-      const u = i / cols;
-      const a = a0 + u * span;
-      const off = Math.sin(u * Math.PI * 17) * 0.018 + Math.sin(u * Math.PI * 4.4) * 0.006;
-      if (axis === 'z') {
-        pos.push(plane + off, base, a, plane + off, top, a);
-      } else {
-        pos.push(a, base, plane + off, a, top, plane + off);
-      }
-      uv.push(u, 0, u, 1);
-      if (i < cols) {
-        const k = i * 2;
-        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, sheerSoftMat);
-    mesh.renderOrder = 2;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    scene.add(mesh);
-  }
   // 拉丝枪灰五金
   const metalMat = new THREE.MeshStandardMaterial({ color: 0x777b7b, roughness: 0.4, metalness: 0.88 });
   const lampMat = new THREE.MeshStandardMaterial({
@@ -261,8 +191,8 @@ export function buildApartment(scene, envTexture) {
   // ---------- 地面 ----------
 
   // ---------- 吊顶覆盖范围 ----------
-  // 吊顶要铺满室内：房间矩形每条边延伸到相邻墙体的中心线，
-  // 相邻房间的吊顶便在墙顶中心线上严丝合缝对接，墙顶与吊顶之间不再有朝天缝。
+  // 吊顶要铺满室内并盖住全部墙顶：墙体投影按中心线/外表面参与并集，
+  // 相邻房间在墙顶对接，墙顶与吊顶之间不再有朝天缝。
   const wallBands = wallsGeo.map((w) => {
     const half = w.t / PX_PER_M / 2;
     return w.o === 'v'
@@ -270,25 +200,64 @@ export function buildApartment(scene, envTexture) {
       : { o: 'h', c: mz(w.at), half, s: mx(w.from), e: mx(w.to) };
   });
 
-  function extendEdge(edge, dir, s1, s2, o) {
-    let out = edge;
-    for (const b of wallBands) {
-      if (b.o !== o) continue;
-      if (s2 <= b.s + 1e-4 || s1 >= b.e - 1e-4) continue;
-      if ((b.c - edge) * dir <= 1e-4) continue; // 墙中心线须在矩形外侧
-      if (Math.abs(edge - (b.c - dir * b.half)) > 0.06) continue; // 本侧墙面须贴边
-      if (Math.abs(b.c - edge) > Math.abs(out - edge)) out = b.c;
+  // 阳台东墙与客厅东外墙（v@2034）同线同厚，向南直接延续
+  const eastWallT = 37 / PX_PER_M;
+  const eastWallX = mx(2034);
+
+  const coverRects = [];
+
+  // 屋顶覆盖 = 房间矩形 ∪ 全部墙体投影 ∪ 阳台东侧实墙 ∪ 飘窗凸出体量。
+  // 逐条边外扩只在整条边同属室内或室外时成立：外墙拐角处垂直于该边的墙顶、
+  // 以及阳台这类不在 WALLS 里的围护，都会漏出半墙厚的平台。这里先把房间
+  // 与墙体投影全部并入覆盖集合，再按坐标网格求并集，屋顶外边界即建筑轮廓，
+  // 所有墙顶与拐角都是齐平 90° 收口。
+  function buildCoverGrid(rects) {
+    // 相邻边界的坐标常常只差 1px 级（如厨房东墙外表面 7.861 与门厅地面 7.867），
+    // 不合并就会在屋顶上留下几毫米宽的朝天细缝，远看像一道分割线。
+    // 先把 1cm 以内的坐标并成一条，再按格子中心判断归属，细缝即消失。
+    const merge = (list) => {
+      const sorted = [...new Set(list)].sort((a, b) => a - b);
+      const out = [sorted[0]];
+      for (let k = 1; k < sorted.length; k++) {
+        if (sorted[k] - out[out.length - 1] > 0.01) out.push(sorted[k]);
+      }
+      return out;
+    };
+    const xs = merge(rects.flatMap((r) => [r.x1, r.x2]));
+    const zs = merge(rects.flatMap((r) => [r.z1, r.z2]));
+    const nx = xs.length - 1;
+    const nz = zs.length - 1;
+    const filled = Array.from({ length: nz }, () => new Uint8Array(nx));
+    for (const r of rects) {
+      for (let i = 0; i < nx; i++) {
+        const cx = (xs[i] + xs[i + 1]) / 2;
+        if (cx <= r.x1 || cx >= r.x2) continue;
+        for (let j = 0; j < nz; j++) {
+          const cz = (zs[j] + zs[j + 1]) / 2;
+          if (cz > r.z1 && cz < r.z2) filled[j][i] = 1;
+        }
+      }
     }
-    return out;
+    return { xs, zs, filled };
   }
 
   // 门槛 / 过门石矩形整块位于墙体覆盖带内，其吊顶由两侧房间延伸覆盖，
-  // 否则会与房间吊顶重叠、底面共面闪烁
-  const insideWallBand = (x1, x2, z1, z2) =>
-    wallBands.some((b) =>
-      b.o === 'v'
-        ? Math.abs((x1 + x2) / 2 - b.c) < b.half && z2 > b.s && z1 < b.e
-        : Math.abs((z1 + z2) / 2 - b.c) < b.half && x2 > b.s && x1 < b.e);
+  // 否则会与房间吊顶重叠、底面共面闪烁。
+  // 必须要求矩形完整落在墙厚范围内：只比中心点会让大房间的中心恰好压在
+  // 某道墙中心线上时被误判成门槛，整间房失去吊顶。
+  // 沿墙长方向只要求相交：门洞可能横跨两段同线墙体（如走廊通客厅的门洞），
+  // 这种矩形并不被任一段墙完整覆盖，必须自己参与屋顶。
+  const wallBandOf = (x1, x2, z1, z2) => {
+    const eps = 0.02;
+    const b = wallBands.find((e) => (e.o === 'v'
+      ? x1 >= e.c - e.half - eps && x2 <= e.c + e.half + eps && z2 > e.s && z1 < e.e
+      : z1 >= e.c - e.half - eps && z2 <= e.c + e.half + eps && x2 > e.s && x1 < e.e));
+    if (!b) return null;
+    const s = b.o === 'v' ? z1 : x1;
+    const e = b.o === 'v' ? z2 : x2;
+    return { covered: s >= b.s - eps && e <= b.e + eps, axis: b.o };
+  };
+  const DOOR_PAD = 0.05;
 
   for (const f of FLOORS) {
     const x1 = mx(f.x1);
@@ -305,18 +274,111 @@ export function buildApartment(scene, envTexture) {
     mesh.userData.floorRect = { x1, z1, x2, z2 };
     floorMeshes.push(mesh);
 
-    // 门槛位置的吊顶由两侧房间延伸覆盖，这里跳过
-    if (insideWallBand(x1, x2, z1, z2)) continue;
-
-    // 顶棚参与阴影，挡住直射阳光，室内只留窗洞光斑与灯光。
-    // 底面与墙顶(WALL_H)严格齐平：若与墙顶重叠 1cm，吊顶侧面会与过梁/墙面共面，
-    // 在墙顶交界处产生锯齿状 z-fighting 亮带
-    const cx1 = extendEdge(x1, -1, z1, z2, 'v');
-    const cx2 = extendEdge(x2, 1, z1, z2, 'v');
-    const cz1 = extendEdge(z1, -1, x1, x2, 'h');
-    const cz2 = extendEdge(z2, 1, x1, x2, 'h');
-    box(cx2 - cx1, 0.1, cz2 - cz1, ceilMat, (cx1 + cx2) / 2, WALL_H + 0.05, (cz1 + cz2) / 2);
+    // 门槛 / 过门石：整块落在同一段墙内时由墙体投影覆盖；
+    // 横跨两段同线墙之间的门洞时自己参与屋顶，并沿洞口方向外探，
+    // 盖住墙体端头吸附让出的那点细缝
+    const band = wallBandOf(x1, x2, z1, z2);
+    if (!band) coverRects.push({ x1, z1, x2, z2 });
+    else if (!band.covered) {
+      coverRects.push(band.axis === 'v'
+        ? { x1, z1: z1 - DOOR_PAD, x2, z2: z2 + DOOR_PAD }
+        : { x1: x1 - DOOR_PAD, z1, x2: x2 + DOOR_PAD, z2 });
+    }
   }
+
+  for (const b of wallBands) {
+    if (b.o === 'v') coverRects.push({ x1: b.c - b.half, x2: b.c + b.half, z1: b.s, z2: b.e });
+    else coverRects.push({ x1: b.s, x2: b.e, z1: b.c - b.half, z2: b.c + b.half });
+  }
+
+  // 飘窗凸出体量也并入屋顶：从墙外表面盖到飘窗外缘，
+  // 室外看飘窗被同一块屋顶压住，与主体墙面、屋顶齐平收口
+  for (const bay of BAYS) {
+    const wall = wallsGeo.find((w) => w.openings.some(
+      (op) => (bay.side === 'west' ? w.o === 'v' : w.o === 'h') && op.from === (bay.z0 ?? bay.x0) && op.bay,
+    ));
+    if (!wall) continue;
+    const t = wall.t / PX_PER_M;
+    const depth = bay.depth / PX_PER_M;
+    if (bay.side === 'west') {
+      const outerX = mx(wall.at) - t / 2;
+      // 内端埋进墙厚半个厚度，窗台板嵌在墙内的部分也归屋顶覆盖（并集去重）
+      coverRects.push({ x1: outerX - depth, x2: outerX + t / 2, z1: mz(bay.zo0), z2: mz(bay.zo1) });
+    } else {
+      const outerZ = mz(wall.at) + t / 2;
+      coverRects.push({ x1: mx(bay.xo0), x2: mx(bay.xo1), z1: outerZ - t / 2, z2: outerZ + depth });
+    }
+  }
+
+  coverRects.push({
+    x1: eastWallX - eastWallT / 2, x2: eastWallX + eastWallT / 2,
+    z1: mz(2157), z2: mz(2470),
+  });
+
+  // 屋顶整块生成：只保留并集轮廓的顶面、底面与外侧立面。
+  // 若按分块盒子拼，相邻分块之间的内部侧面会在阴影贴图里沿拼缝投出分割线。
+  // 顶面与外侧立面用墙面材质（与外墙一致），底面沿用室内哑光顶面材质。
+  function buildRoof({ xs, zs, filled }) {
+    const y0 = WALL_H;
+    const y1 = WALL_H + 0.1;
+    const pos = [];
+    const nor = [];
+    const uv = [];
+    const quad = (p1, p2, p3, p4, n, t1, t2, t3, t4) => {
+      pos.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
+      for (let k = 0; k < 6; k++) nor.push(...n);
+      uv.push(...t1, ...t2, ...t3, ...t1, ...t3, ...t4);
+    };
+    // 与墙面同一套 UV 尺度，屋顶贴图与外墙连续
+    const u = (v) => v / WALL_TEX_METERS;
+
+    for (let j = 0; j < filled.length; j++) {
+      for (let i = 0; i < filled[j].length; i++) {
+        if (!filled[j][i]) continue;
+        const x1 = xs[i], x2 = xs[i + 1], z1 = zs[j], z2 = zs[j + 1];
+        quad([x1, y1, z1], [x1, y1, z2], [x2, y1, z2], [x2, y1, z1], [0, 1, 0],
+          [u(x1), u(z1)], [u(x1), u(z2)], [u(x2), u(z2)], [u(x2), u(z1)]);
+        // 外立面只在并集边界生成，内部不留分块侧壁
+        if (i === 0 || !filled[j][i - 1]) quad(
+          [x1, y0, z1], [x1, y0, z2], [x1, y1, z2], [x1, y1, z1], [-1, 0, 0],
+          [u(z1), u(y0)], [u(z2), u(y0)], [u(z2), u(y1)], [u(z1), u(y1)]);
+        if (i === filled[j].length - 1 || !filled[j][i + 1]) quad(
+          [x2, y0, z2], [x2, y0, z1], [x2, y1, z1], [x2, y1, z2], [1, 0, 0],
+          [u(z2), u(y0)], [u(z1), u(y0)], [u(z1), u(y1)], [u(z2), u(y1)]);
+        if (j === 0 || !filled[j - 1][i]) quad(
+          [x2, y0, z1], [x1, y0, z1], [x1, y1, z1], [x2, y1, z1], [0, 0, -1],
+          [u(x2), u(y0)], [u(x1), u(y0)], [u(x1), u(y1)], [u(x2), u(y1)]);
+        if (j === filled.length - 1 || !filled[j + 1][i]) quad(
+          [x1, y0, z2], [x2, y0, z2], [x2, y1, z2], [x1, y1, z2], [0, 0, 1],
+          [u(x1), u(y0)], [u(x2), u(y0)], [u(x2), u(y1)], [u(x1), u(y1)]);
+      }
+    }
+    const shellVerts = pos.length / 3;
+
+    for (let j = 0; j < filled.length; j++) {
+      for (let i = 0; i < filled[j].length; i++) {
+        if (!filled[j][i]) continue;
+        const x1 = xs[i], x2 = xs[i + 1], z1 = zs[j], z2 = zs[j + 1];
+        quad([x1, y0, z1], [x2, y0, z1], [x2, y0, z2], [x1, y0, z2], [0, -1, 0],
+          [u(x1), u(z1)], [u(x2), u(z1)], [u(x2), u(z2)], [u(x1), u(z2)]);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.addGroup(0, shellVerts, 0);
+    geo.addGroup(shellVerts, pos.length / 3 - shellVerts, 1);
+    const roof = new THREE.Mesh(geo, [roofMat, ceilMat]);
+    roof.name = 'roof';
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    roof.userData.overviewCeiling = true;
+    root.add(roof);
+  }
+
+  buildRoof(buildCoverGrid(coverRects));
 
   // ---------- 墙体 ----------
 
@@ -422,6 +484,53 @@ export function buildApartment(scene, envTexture) {
       cursor = Math.max(cursor, op.a1);
     }
     if (cursor < a1) seg(cursor, a1, 0, WALL_H, true);
+  }
+
+  // Shadow maps can sample between two otherwise connected wall boxes at a
+  // T/L junction. Add an invisible solid only where both walls are physically
+  // present, with a small overlap to seal sub-texel gaps in direct sunlight.
+  function wallSolidIntervals(w, alongPx) {
+    let intervals = [[0, WALL_H]];
+    for (const op of w.openings) {
+      if (alongPx < op.from || alongPx > op.to) continue;
+      const openingBottom = op.sill ?? 0;
+      const openingTop = op.top ?? WALL_H;
+      intervals = intervals.flatMap(([lo, hi]) => {
+        const pieces = [];
+        if (openingBottom > lo) pieces.push([lo, Math.min(openingBottom, hi)]);
+        if (openingTop < hi) pieces.push([Math.max(openingTop, lo), hi]);
+        return pieces.filter(([a, b]) => b - a > 0.01);
+      });
+    }
+    return intervals;
+  }
+
+  for (const v of wallsGeo) {
+    if (v.o !== 'v') continue;
+    for (const h of wallsGeo) {
+      if (h.o !== 'h') continue;
+      const xPx = v.at;
+      const zPx = h.at;
+      if (xPx < h.from || xPx > h.to || zPx < v.from || zPx > v.to) continue;
+
+      const solidV = wallSolidIntervals(v, zPx);
+      const solidH = wallSolidIntervals(h, xPx);
+      for (const [v0, v1] of solidV) {
+        for (const [h0, h1] of solidH) {
+          const y0 = Math.max(v0, h0);
+          const y1 = Math.min(v1, h1);
+          if (y1 - y0 <= 0.01) continue;
+          const blocker = new THREE.Mesh(
+            new THREE.BoxGeometry((v.t + 4) / PX_PER_M, y1 - y0, (h.t + 4) / PX_PER_M),
+            doorShadowBlockerMat,
+          );
+          blocker.position.set(mx(xPx), (y0 + y1) / 2, mz(zPx));
+          blocker.castShadow = true;
+          blocker.raycast = () => {};
+          root.add(blocker);
+        }
+      }
+    }
   }
 
   // 洗手台侧墙：半封闭=可调矮墙，全封闭=到顶实墙
@@ -894,9 +1003,11 @@ export function buildApartment(scene, envTexture) {
       const mouthMid = (zo0 + zo1) / 2;
       const tw = BAY_TW / PX_PER_M;
 
-      // 台面 / 顶板（顶板盖住整个口，含机位；顶部与房屋顶齐平）
+      // 台面 / 顶板（顶板盖住整个口，含机位；顶面与屋顶底面齐平）
       box(depth + 0.15, 0.08, span, doorFrameMat, (outerX + bayOuter) / 2 + 0.05, bay.sill - 0.04, midZ);
-      box(depth + 0.15, 0.08, mouth, ceilMat, (outerX + bayOuter) / 2 + 0.05, WALL_H - 0.04, mouthMid);
+      // 顶板外露的檐口与屋顶同样用墙面材质，室外看飘窗顶部与墙体一致
+      const bayTop = box(depth + 0.15, 0.08, mouth, roofMat, (outerX + bayOuter) / 2 + 0.05, WALL_H - 0.04, mouthMid);
+      scaleWallUVs(bayTop.geometry, depth + 0.15, 0.08, mouth);
 
       // 外侧四扇窗：五道竖梃分出 4 块玻璃，中间两扇为向外开启的平开扇
       const gx = bayOuter + 0.035;
@@ -936,8 +1047,6 @@ export function buildApartment(scene, envTexture) {
       const fill = box(fillDepth, fillTop - bay.top, mouth, wallMat,
         (px0 + tw + px1) / 2, (bay.top + fillTop) / 2, mouthMid);
       scaleWallUVs(fill.geometry, fillDepth, fillTop - bay.top, mouth);
-      // 洞口挂纱帘，柔化窗外树景
-      addBayCurtain('z', c + t / 2 + 0.07, zo0 + 0.04, zo1 - 0.04, 0.04, WALL_H - 0.05);
     } else {
       const c = mz(wall.at);
       const outerZ = c + t / 2;
@@ -953,7 +1062,8 @@ export function buildApartment(scene, envTexture) {
       const tw = BAY_TW / PX_PER_M;
 
       box(span, 0.08, depth + 0.15, doorFrameMat, midX, bay.sill - 0.04, (outerZ + bayOuter) / 2 + 0.05);
-      box(mouth, 0.08, depth + 0.15, ceilMat, mouthMid, WALL_H - 0.04, (outerZ + bayOuter) / 2 + 0.05);
+      const bayTopSlab = box(mouth, 0.08, depth + 0.15, roofMat, mouthMid, WALL_H - 0.04, (outerZ + bayOuter) / 2 + 0.05);
+      scaleWallUVs(bayTopSlab.geometry, mouth, 0.08, depth + 0.15);
 
       const gz = bayOuter - 0.035;
       const gSpan = span + tw;
@@ -990,23 +1100,17 @@ export function buildApartment(scene, envTexture) {
       const fill = box(mouth, fillTop - bay.top, fillDepth, wallMat,
         mouthMid, (bay.top + fillTop) / 2, (pz0 + pz1 - tw) / 2);
       scaleWallUVs(fill.geometry, mouth, fillTop - bay.top, fillDepth);
-      // 洞口挂纱帘，柔化窗外树景
-      addBayCurtain('x', c - t / 2 - 0.07, xo0 + 0.04, xo1 - 0.04, 0.04, WALL_H - 0.05);
     }
   }
 
   // ---------- 阳台半封闭围护 ----------
 
-  // 阳台东墙与客厅东外墙（v@2034）同线同厚，向南直接延续
-  const eastWallT = 37 / PX_PER_M;
-  const eastWallX = mx(2034);
+  // eastWallT / eastWallX 在吊顶覆盖阶段已定义（屋顶要盖到阳台东墙外表面）
   const balconySolid = new THREE.Group();
   const balconyGlass = new THREE.Group();
-  const balconyDrapes = new THREE.Group();
   balconySolid.name = 'balcony-solid';
   balconyGlass.name = 'balcony-glass';
-  balconyDrapes.name = 'balcony-drapes';
-  root.add(balconySolid, balconyGlass, balconyDrapes);
+  root.add(balconySolid, balconyGlass);
   const applyBalconyMode = addBalconyEnclosure(eastWallX, eastWallT);
 
   const balcony = { setMode: applyBalconyMode };
@@ -1047,11 +1151,6 @@ export function buildApartment(scene, envTexture) {
     addFrontGlazing(balconySolid, wx0, wx1, southZ, parapetH, top, true);
     addFrontGlazing(balconyGlass, wx0, wx1, southZ, 0.08, top, false);
 
-    // 两侧收拢的落地布帘：中间留出通透窗景，
-    // 整幅纱帘会把窗外压成一片奶白，反而暴露低模树木
-    addDrapePanel(balconyDrapes, wx0 + 0.02, wx0 + 0.6, southZ - 0.1, top - 0.03);
-    addDrapePanel(balconyDrapes, wx1 - 0.6, wx1 - 0.02, southZ - 0.1, top - 0.03);
-
     // 阳台正面整幅玻璃的入室天光由半球光/太阳阴影承担，不再加面光
     return (mode) => {
       const solid = mode !== 'glass';
@@ -1076,37 +1175,6 @@ export function buildApartment(scene, envTexture) {
       }
       box(span - 0.12, glassH, 0.014, glassMat, mid, yMid, z, { parent, cast: false, receive: false });
     }
-
-    // 落地布帘：褶皱靠顶点起伏 + 法线明暗表现
-    function addDrapePanel(parent, dx0, dx1, z, top) {
-      const span = dx1 - dx0;
-      const cols = Math.max(16, Math.round(span / 0.04));
-      const pos = [];
-      const uv = [];
-      const idx = [];
-      for (let i = 0; i <= cols; i++) {
-        const u = i / cols;
-        const x = dx0 + u * span;
-        // 两道不同频率的褶皱，避免规则波浪像窗帘素材贴图
-        const zz = z + Math.sin(u * Math.PI * 15) * 0.022 + Math.sin(u * Math.PI * 4.2) * 0.01;
-        pos.push(x, 0.03, zz, x, top, zz);
-        uv.push(u * 3, 0, u * 3, 1);
-        if (i < cols) {
-          const a = i * 2;
-          idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, drapeMat);
-      mesh.renderOrder = 1;
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      parent.add(mesh);
-    }
   }
 
   // ---------- 灯光 ----------
@@ -1130,46 +1198,20 @@ export function buildApartment(scene, envTexture) {
   sun.shadow.camera.bottom = -8;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 60;
-  sun.shadow.bias = -0.0002;
-  sun.shadow.normalBias = 0.01;
+  // 负偏置会把吊顶与墙顶接触缝处的墙面判为受光，沿交界处露出一条锯齿白线；
+  // 改为小正偏置，让该缝隙整体落入吊顶阴影内（2cm 级偏移，接触阴影仍贴合）。
+  sun.shadow.bias = 0.0004;
+  // Smaller normal bias keeps wall-corner shadows attached to the geometry;
+  // the larger offset visibly opens a bright seam at near-facing T joints.
+  sun.shadow.normalBias = 0.0001;
   // PCFSoft 使用小滤波核，避免低角度日照下门扇投影被模糊到只剩中央暗带。
   sun.shadow.radius = 1;
   scene.add(sun);
   scene.add(sun.target);
   // 窗洞不再补 RectAreaLight 面光：它不参与阴影计算，卧室窗户的高光会穿过
-  // 关着的门落到客厅地砖上，形成现实中不可能出现的窗形反光。
-  // 改用贴窗的点光源补亮近窗区域：点光只有圆形高光，且距离受限不会照到别屋；
-  // 手机流畅档会在 quality 里整体关闭这些补光（配合环境光/半球光保证基础亮度）。
+  // 窗户只接受直射日光和环境光。无阴影的近窗点光会穿过墙体，
+  // 在玄关、门洞和房间拐角产生不符合遮挡关系的亮斑。
   const windowLights = [];
-
-  function addWindowLight(x, y, z) {
-    // 窗洞只做近窗补光；用有限距离避免点光源影响到隔壁房间。
-    const light = new THREE.PointLight(0xeaf1fb, 3.0, 2.7, 2);
-    light.position.set(x, y, z);
-    light.userData.basePower = 3.0;
-    scene.add(light);
-    windowLights.push(light);
-    return light;
-  }
-
-  for (const w of wallsGeo) {
-    const c = w.o === 'v' ? mx(w.at) : mz(w.at);
-    for (const op of w.openings) {
-      // 飘窗与阳台推拉门不放无阴影点光：飘窗台会出现圆形亮斑，推拉门点光会直接漏到阳台。
-      // 这些开口由太阳和环境光照明；只给普通窗户增加近窗补光。
-      if (!op.light || op.bay || op.kind !== 'window') continue;
-      const a0 = w.o === 'v' ? mz(op.from) : mx(op.from);
-      const a1 = w.o === 'v' ? mz(op.to) : mx(op.to);
-      const mid = (a0 + a1) / 2;
-      const yMid = (op.sill + op.top) / 2;
-      // 离墙 0.5m 放进室内，避免点光源嵌在墙体里
-      if (w.o === 'v') {
-        addWindowLight(c + op.light * 0.5, yMid, mid);
-      } else {
-        addWindowLight(mid, yMid, c + op.light * 0.5);
-      }
-    }
-  }
 
   const ceilingLights = [];
 
