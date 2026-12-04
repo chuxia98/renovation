@@ -182,19 +182,19 @@ export const SHAFTS = [
   { x1: 1655, z1: 503, x2: 1727, z2: 593, room: 'kitchen' },
 ];
 
-// 吸顶灯位置（世界坐标，米）
+// 吸顶灯位置（世界坐标，米）；room 指向 ROOMS，供按房间控制开关
 export const CEILING_LIGHTS = [
-  { x: 1.70, z: 3.30, power: 22 },  // 左上次卧
-  { x: 1.70, z: 6.10, power: 22 },  // 左下次卧
-  { x: 2.60, z: 9.20, power: 24 },  // 主卧
-  { x: 4.45, z: 6.90, power: 16 },  // 主卧北区
-  { x: 4.20, z: 2.65, power: 18 },  // 卫生间
-  { x: 4.10, z: 4.45, power: 14 },  // 洗手区
-  { x: 6.55, z: 1.45, power: 24 },  // 厨房
-  { x: 8.30, z: 2.00, power: 16 },  // 玄关
-  { x: 7.30, z: 6.40, power: 30 },  // 客厅
-  { x: 7.30, z: 4.20, power: 22 },  // 餐厅
-  { x: 7.50, z: 10.30, power: 14 }, // 阳台
+  { x: 1.70, z: 3.30, power: 22, room: 'bedUpper' },  // 左上次卧
+  { x: 1.70, z: 6.10, power: 22, room: 'bedLower' },  // 左下次卧
+  { x: 2.60, z: 9.20, power: 24, room: 'master' },    // 主卧
+  { x: 4.45, z: 6.90, power: 16, room: 'master' },    // 主卧北区
+  { x: 4.20, z: 2.65, power: 18, room: 'bath' },      // 卫生间
+  { x: 4.10, z: 4.45, power: 14, room: 'corridor' },  // 洗手区
+  { x: 6.55, z: 1.45, power: 24, room: 'kitchen' },   // 厨房
+  { x: 8.30, z: 2.00, power: 16, room: 'entry' },     // 玄关
+  { x: 7.30, z: 6.40, power: 30, room: 'living' },    // 客厅
+  { x: 7.30, z: 4.20, power: 22, room: 'living' },    // 餐厅
+  { x: 7.50, z: 10.30, power: 14, room: 'balcony' },  // 阳台
 ];
 
 // 出生点与朝向（yaw：0 = 北 / -Z）

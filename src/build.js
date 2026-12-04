@@ -129,7 +129,13 @@ export function buildApartment(scene, envTexture) {
   const doorFrameMat = new THREE.MeshStandardMaterial({ color: 0xe9e3d8, roughness: 0.7 });
   const doorMat = new THREE.MeshStandardMaterial({ color: 0xefe9df, roughness: 0.64 });
   const entryDoorMat = new THREE.MeshStandardMaterial({ color: 0x4a382c, roughness: 0.55 });
+  // 门扇无论从房间哪一侧受光都必须完整投影。
+  doorMat.shadowSide = THREE.DoubleSide;
+  entryDoorMat.shadowSide = THREE.DoubleSide;
   const doorPanelMat = new THREE.MeshStandardMaterial({ color: 0xe3dcd0, roughness: 0.68 });
+  const doorShadowBlockerMat = new THREE.MeshBasicMaterial({
+    colorWrite: false, depthWrite: false, side: THREE.DoubleSide,
+  });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0xdbe8e8, transparent: true, opacity: 0.08, roughness: 0.03, metalness: 0,
     ior: 1.52, side: THREE.DoubleSide, depthWrite: false,
@@ -227,58 +233,10 @@ export function buildApartment(scene, envTexture) {
     mesh.position.set(x, y, z);
     mesh.castShadow = cast;
     mesh.receiveShadow = receive;
+    if (mat === wallMat) mesh.userData.surface = 'wall';
     parent.add(mesh);
     return mesh;
   }
-
-  // 墙脚接触阴影：踢脚线/墙面与地板交界处补一层很薄的软阴影，
-  // 否则干净的墙地直角在漫射光下没有任何明暗过渡，房间会显得像一块平板
-  const baseShadowTex = (() => {
-    const c = document.createElement('canvas');
-    c.width = 4;
-    c.height = 64;
-    const g = c.getContext('2d');
-    const grad = g.createLinearGradient(0, 0, 0, 64);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.55, '#6a6a6a');
-    grad.addColorStop(1, '#000000');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 4, 64);
-    const tex = new THREE.CanvasTexture(c);
-    tex.flipY = false;
-    tex.colorSpace = THREE.NoColorSpace;
-    return tex;
-  })();
-  const baseShadowMat = new THREE.MeshBasicMaterial({
-    color: 0x2b211a,
-    alphaMap: baseShadowTex,
-    transparent: true,
-    opacity: 0.4,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
-
-  function addBaseShadow(o, c, s, e, side, halfT) {
-    const inner = c + side * halfT;
-    const outer = c + side * (halfT + 0.14);
-    const y = 0.004;
-    const geo = new THREE.BufferGeometry();
-    let pos;
-    if (o === 'v') {
-      pos = [inner, y, s, outer, y, s, inner, y, e, outer, y, e];
-    } else {
-      pos = [s, y, inner, s, y, outer, e, y, inner, e, y, outer];
-    }
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 1, 1, 0, 1, 1], 2));
-    geo.setIndex([0, 1, 2, 1, 3, 2]);
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, baseShadowMat);
-    mesh.renderOrder = 0;
-    root.add(mesh);
-  }
-
 
   function addCollider(x1, x2, z1, z2) {
     const collider = {
@@ -415,16 +373,6 @@ export function buildApartment(scene, envTexture) {
           ? { axis: 'v', plus: roomAt(c + ROOM_PROBE, smid), minus: roomAt(c - ROOM_PROBE, smid) }
           : { axis: 'h', plus: roomAt(smid, c + ROOM_PROBE), minus: roomAt(smid, c - ROOM_PROBE) };
         wallMeshes.push(mesh);
-        if (y0 < 0.01) {
-          const smid2 = (ss + se) / 2;
-          if (o === 'v') {
-            if (roomAt(c + ROOM_PROBE, smid2)) addBaseShadow('v', c, ss, se, 1, t / 2);
-            if (roomAt(c - ROOM_PROBE, smid2)) addBaseShadow('v', c, ss, se, -1, t / 2);
-          } else {
-            if (roomAt(smid2, c + ROOM_PROBE)) addBaseShadow('h', c, ss, se, 1, t / 2);
-            if (roomAt(smid2, c - ROOM_PROBE)) addBaseShadow('h', c, ss, se, -1, t / 2);
-          }
-        }
         if (isNiche) {
           mesh.userData.niche = { sx: slen, sz: t };
           nicheMeshes.push(mesh);
@@ -439,11 +387,11 @@ export function buildApartment(scene, envTexture) {
         const m0 = (s0 + e0) / 2;
         const m1 = (s1 + e1) / 2;
         if (o === 'v') {
-          box(0.014, 0.09, e0 - s0, doorFrameMat, c - off, 0.045, m0, { cast: false });
-          box(0.014, 0.09, e1 - s1, doorFrameMat, c + off, 0.045, m1, { cast: false });
+          box(0.014, 0.09, e0 - s0, doorFrameMat, c - off, 0.045, m0).userData.surface = 'baseboard';
+          box(0.014, 0.09, e1 - s1, doorFrameMat, c + off, 0.045, m1).userData.surface = 'baseboard';
         } else {
-          box(e0 - s0, 0.09, 0.014, doorFrameMat, m0, 0.045, c - off, { cast: false });
-          box(e1 - s1, 0.09, 0.014, doorFrameMat, m1, 0.045, c + off, { cast: false });
+          box(e0 - s0, 0.09, 0.014, doorFrameMat, m0, 0.045, c - off).userData.surface = 'baseboard';
+          box(e1 - s1, 0.09, 0.014, doorFrameMat, m1, 0.045, c + off).userData.surface = 'baseboard';
         }
       }
       if (collide) {
@@ -636,24 +584,38 @@ export function buildApartment(scene, envTexture) {
     group.rotation.y = closedYaw;
     root.add(group);
 
-    const leafW = span - 0.06;
+    // 关闭时门扇完整覆盖门洞，门侧、门头与地面均不留缝。
+    const leafW = span;
+    // 门扇底部压入地面 4cm，避免地板与门扇恰好共面时出现细缝漏光。
+    const leafH = top + 0.04;
     const leafMat = op.style === 'entry' ? entryDoorMat : doorMat;
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, top - 0.08, 0.045), leafMat);
-    leaf.position.set(0.03 + leafW / 2, (top - 0.08) / 2 + 0.02, 0);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 0.045), leafMat);
+    leaf.position.set(leafW / 2, (top - 0.04) / 2, 0);
     leaf.castShadow = true;
     leaf.receiveShadow = true;
     group.add(leaf);
 
+    // 阴影贴图在门洞边缘可能采样漏光；这个不可见遮光体覆盖门扇与门框厚度，随门一起转动。
+    const shadowBlocker = new THREE.Mesh(
+      new THREE.BoxGeometry(span + 0.1, top + 0.06, t + 0.02),
+      doorShadowBlockerMat,
+    );
+    shadowBlocker.position.set(span / 2, top / 2, 0);
+    shadowBlocker.castShadow = true;
+    // 用默认太阳阴影图层保证参与投影；材质不写颜色/深度，且不参与拾取。
+    shadowBlocker.raycast = () => {};
+    group.add(shadowBlocker);
+
     if (op.style === 'entry') {
       const upper = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.64, (top - 0.08) * 0.34, 0.012), new THREE.MeshStandardMaterial({ color: 0x3a2b21, roughness: 0.56 }));
-      upper.position.set(0.03 + leafW / 2, (top - 0.08) * 0.68, 0.029);
+      upper.position.set(leafW / 2, (top - 0.08) * 0.68, 0.029);
       group.add(upper);
       const lower = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.64, (top - 0.08) * 0.36, 0.012), new THREE.MeshStandardMaterial({ color: 0x3a2b21, roughness: 0.56 }));
-      lower.position.set(0.03 + leafW / 2, (top - 0.08) * 0.29, 0.029);
+      lower.position.set(leafW / 2, (top - 0.08) * 0.29, 0.029);
       group.add(lower);
     } else {
       const panel = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.6, (top - 0.08) * 0.56, 0.012), doorPanelMat);
-      panel.position.set(0.03 + leafW / 2, (top - 0.08) * 0.52, 0.029);
+      panel.position.set(leafW / 2, (top - 0.08) * 0.52, 0.029);
       group.add(panel);
     }
 
@@ -662,11 +624,11 @@ export function buildApartment(scene, envTexture) {
     for (const side of [1, -1]) {
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.13, 12), metalDark);
       handle.rotation.x = Math.PI / 2;
-      handle.position.set(0.03 + leafW - 0.1, 1.02, side * 0.055);
+      handle.position.set(leafW - 0.1, 1.02, side * 0.055);
       group.add(handle);
       const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 16), metalDark);
       rose.rotation.x = Math.PI / 2;
-      rose.position.set(0.03 + leafW - 0.1, 1.02, side * 0.026);
+      rose.position.set(leafW - 0.1, 1.02, side * 0.026);
       group.add(rose);
     }
 
@@ -1160,20 +1122,20 @@ export function buildApartment(scene, envTexture) {
   sun.target.position.set(5.2, 0.4, 5.8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -16;
-  sun.shadow.camera.right = 16;
-  sun.shadow.camera.top = 16;
-  sun.shadow.camera.bottom = -16;
+  // 户型实际约 10m × 11m；收紧阴影视锥可提高门扇/门底的投影分辨率，
+  // 避免宽达 32m 的阴影贴图把低角度日光漏过门边。
+  sun.shadow.camera.left = -8;
+  sun.shadow.camera.right = 8;
+  sun.shadow.camera.top = 8;
+  sun.shadow.camera.bottom = -8;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 60;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.025;
-  // VSM 半影由 radius（texel）控制；配合 blurSamples 平滑吊顶阴影边界
-  sun.shadow.radius = 4;
-  sun.shadow.blurSamples = 10;
+  sun.shadow.bias = -0.0002;
+  sun.shadow.normalBias = 0.01;
+  // PCFSoft 使用小滤波核，避免低角度日照下门扇投影被模糊到只剩中央暗带。
+  sun.shadow.radius = 1;
   scene.add(sun);
   scene.add(sun.target);
-
   // 窗洞不再补 RectAreaLight 面光：它不参与阴影计算，卧室窗户的高光会穿过
   // 关着的门落到客厅地砖上，形成现实中不可能出现的窗形反光。
   // 改用贴窗的点光源补亮近窗区域：点光只有圆形高光，且距离受限不会照到别屋；
@@ -1181,8 +1143,8 @@ export function buildApartment(scene, envTexture) {
   const windowLights = [];
 
   function addWindowLight(x, y, z) {
-    // 距离压到 4m：只补亮窗边，不越过内墙照到隔壁房间
-    const light = new THREE.PointLight(0xeaf1fb, 3.0, 4.0, 2);
+    // 窗洞只做近窗补光；用有限距离避免点光源影响到隔壁房间。
+    const light = new THREE.PointLight(0xeaf1fb, 3.0, 2.7, 2);
     light.position.set(x, y, z);
     light.userData.basePower = 3.0;
     scene.add(light);
@@ -1193,7 +1155,9 @@ export function buildApartment(scene, envTexture) {
   for (const w of wallsGeo) {
     const c = w.o === 'v' ? mx(w.at) : mz(w.at);
     for (const op of w.openings) {
-      if (!op.light) continue;
+      // 飘窗与阳台推拉门不放无阴影点光：飘窗台会出现圆形亮斑，推拉门点光会直接漏到阳台。
+      // 这些开口由太阳和环境光照明；只给普通窗户增加近窗补光。
+      if (!op.light || op.bay || op.kind !== 'window') continue;
       const a0 = w.o === 'v' ? mz(op.from) : mx(op.from);
       const a1 = w.o === 'v' ? mz(op.to) : mx(op.to);
       const mid = (a0 + a1) / 2;
@@ -1221,11 +1185,15 @@ export function buildApartment(scene, envTexture) {
     root.add(ring);
 
     // 筒灯用朝下的 SpotLight：PointLight 贴着吊顶会把顶面打出一圈死白，
-    // 换成有方向的锥形光后，天花保持干净，墙面/地面出现真实的灯下光斑
-    const light = new THREE.SpotLight(0xffe9cc, l.power * 0.12, 9.5, 1.15, 0.9, 2);
+    // 换成有方向的锥形光后，天花保持干净，墙面/地面出现真实的灯下光斑。
+    // 半角 0.7rad（全角 80°）对应落地光斑半径约 2.4m；此前 1.15rad 的锥
+    // 半径超过 6m，筒灯会把整间屋子甚至隔壁房间都泛白（筒灯不投影时尤其明显）
+    // 左下次卧门外紧邻走廊；把该灯的有效距离收在门洞之前，避免无阴影光源穿门漏光。
+    const range = l.room === 'bedLower' ? 3.2 : 9.5;
+    const light = new THREE.SpotLight(0xffe9cc, l.power * 0.26, range, 0.7, 0.9, 2);
     light.position.set(l.x, WALL_H - 0.06, l.z);
     light.target.position.set(l.x, 0, l.z);
-    light.userData.basePower = l.power * 0.12;
+    light.userData.basePower = l.power * 0.26;
     scene.add(light);
     scene.add(light.target);
     ceilingLights.push(light);
@@ -1238,12 +1206,18 @@ export function buildApartment(scene, envTexture) {
       kind: 'light',
       enabled: true,
       on: true,
+      room: l.room,
       roots: [disc, ring],
-      toggle() {
-        lampRecord.on = !lampRecord.on;
-        disc.material = lampRecord.on ? lampMat : lampOffMat;
-        light.userData.off = !lampRecord.on;
+      // 幂等设置，供设置面板的总控/分房间开关复用
+      setOn(on) {
+        if (lampRecord.on === on) return;
+        lampRecord.on = on;
+        disc.material = on ? lampMat : lampOffMat;
+        light.userData.off = !on;
         lampRecord.refresh?.();
+      },
+      toggle() {
+        lampRecord.setOn(!lampRecord.on);
       },
       update() {},
     };

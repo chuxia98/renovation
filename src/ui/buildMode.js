@@ -26,6 +26,9 @@ const sizeTagEl = document.getElementById('size-tag');
 const undoBtn = document.getElementById('btn-undo');
 const redoBtn = document.getElementById('btn-redo');
 
+// 尺寸标签每帧跟随机位移动，但文字只在换件/旋转时变化，避免每帧重写文本节点
+let sizeTagText = '';
+
 let controlsRef = null;
 let ctxRef = null;
 let touchMode = false;
@@ -100,7 +103,11 @@ export function updateBuildOverlay() {
   }
   const x = Math.max(64, Math.min(window.innerWidth - 64, (p.x * 0.5 + 0.5) * window.innerWidth));
   const y = Math.max(46, Math.min(window.innerHeight - 16, (-p.y * 0.5 + 0.5) * window.innerHeight));
-  sizeTagEl.textContent = `${itemName(target.type)} · ${variant.w.toFixed(2)} × ${variant.d.toFixed(2)} m · ${Math.round(target.rot)}°`;
+  const text = `${itemName(target.type)} · ${variant.w.toFixed(2)} × ${variant.d.toFixed(2)} m · ${Math.round(target.rot)}°`;
+  if (text !== sizeTagText) {
+    sizeTagEl.textContent = text;
+    sizeTagText = text;
+  }
   sizeTagEl.classList.toggle('bad', !target.valid);
   sizeTagEl.classList.remove('hidden');
   sizeTagEl.style.left = `${x}px`;

@@ -39,6 +39,10 @@
   background: rgba(18, 20, 24, 0.92);
   backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  /* 灯光分组让面板变高，矮屏下允许内部滚动，避免底部项被裁掉 */
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .settings-head {
@@ -46,6 +50,38 @@
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
+}
+
+/* 分类页签：常规 / 灯光 / 显示 */
+.settings-tabs {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.settings-tab {
+  flex: 1;
+  padding: 5px 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.settings-tab:hover {
+  color: var(--ink);
+}
+
+.settings-tab.active {
+  background: rgba(224, 169, 109, 0.18);
+  color: var(--ink);
 }
 
 .settings-row {
@@ -62,6 +98,28 @@
 .settings-row label {
   font-size: 11px;
   color: var(--ink-dim);
+}
+
+/* 灯光分组：与上面的日光设置隔开，右侧放总控按钮 */
+.settings-row.settings-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.settings-subhead {
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+.settings-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.settings-actions .settings-action {
+  margin-left: 0;
 }
 
 .settings-value {

@@ -60,9 +60,8 @@ function wallSpans(w) {
   return spans;
 }
 
-export function createPlanCanvas(canvas, getState, { cssWidth = CSS_W, rooms = false } = {}) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
+// 户型整体包围盒（米），平面图与小地图共用
+function planBounds() {
   let minX = Infinity;
   let maxX = -Infinity;
   let minZ = Infinity;
@@ -88,9 +87,19 @@ export function createPlanCanvas(canvas, getState, { cssWidth = CSS_W, rooms = f
   minZ -= 0.1;
   maxZ += 0.1;
 
-  const spanX = maxX - minX;
-  const spanZ = maxZ - minZ;
-  const ctx = canvas.getContext('2d');
+  return { minX, maxX, minZ, maxZ, spanX: maxX - minX, spanZ: maxZ - minZ };
+}
+
+export function createPlanCanvas(canvas, getState, { cssWidth = CSS_W, rooms = false } = {}) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const { minX, minZ, spanX, spanZ } = planBounds();
+
+  let ctx = canvas.getContext('2d');
+  // 户型/墙体/门窗是静态的：先画进离屏位图，之后每帧只贴一次，
+  // 家具与机位仍逐帧绘制
+  const base = document.createElement('canvas');
+  const bctx = base.getContext('2d');
+  let baseDirty = true;
   let cssW = 0;
   let cssH = 0;
   let scale = 1;
@@ -104,6 +113,9 @@ export function createPlanCanvas(canvas, getState, { cssWidth = CSS_W, rooms = f
     canvas.height = Math.round(cssH * dpr);
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
+    base.width = canvas.width;
+    base.height = canvas.height;
+    baseDirty = true;
     scale = Math.min((cssW - PAD * 2) / spanX, (cssH - PAD * 2) / spanZ);
     offX = (cssW - spanX * scale) / 2 - minX * scale;
     offZ = (cssH - spanZ * scale) / 2 - minZ * scale;
@@ -129,7 +141,9 @@ export function createPlanCanvas(canvas, getState, { cssWidth = CSS_W, rooms = f
     ctx.stroke();
   }
 
-  function draw() {
+  function drawStatic() {
+    const outer = ctx;
+    ctx = bctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
@@ -195,6 +209,19 @@ export function createPlanCanvas(canvas, getState, { cssWidth = CSS_W, rooms = f
     ctx.moveTo(X(mx(2034) - 0.03), Z(mz(2157)));
     ctx.lineTo(X(mx(2034) - 0.03), Z(mz(2470)));
     ctx.stroke();
+
+    ctx = outer;
+    baseDirty = false;
+  }
+
+  function draw() {
+    if (baseDirty) drawStatic();
+
+    // 静态层缓存成位图后，每帧只做清屏 + 贴图，再补家具与机位
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(base, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const s = getState();
     const flat = [];
@@ -334,6 +361,82 @@ export function createRadar(canvas, getState) {
   canvas.height = Math.round(size * dpr);
   const ctx = canvas.getContext('2d');
   const scale = R / VIEW_R;
+  const { minX, minZ, spanX, spanZ } = planBounds();
+
+  // 静态户型预渲染进世界坐标位图：雷达每帧只做一次旋转贴图，
+  // 不必把地面/墙体/门窗的几十条路径重画一遍
+  const world = document.createElement('canvas');
+  world.width = Math.ceil(spanX * scale * dpr);
+  world.height = Math.ceil(spanZ * scale * dpr);
+  const wctx = world.getContext('2d');
+  wctx.setTransform(scale * dpr, 0, 0, scale * dpr, -minX * scale * dpr, -minZ * scale * dpr);
+
+  {
+    const fillRect = (x1, x2, z1, z2) => {
+      wctx.beginPath();
+      wctx.rect(x1, z1, x2 - x1, z2 - z1);
+      wctx.fill();
+    };
+    const line = (x1, z1, x2, z2) => {
+      wctx.beginPath();
+      wctx.moveTo(x1, z1);
+      wctx.lineTo(x2, z2);
+      wctx.stroke();
+    };
+
+    for (const f of FLOORS) {
+      wctx.fillStyle = FLOOR_COLORS[f.mat] || FLOOR_COLORS.wood;
+      fillRect(mx(f.x1), mx(f.x2), mz(f.z1), mz(f.z2));
+    }
+    for (const p of BAY_PARTS) {
+      wctx.fillStyle = FLOOR_COLORS.wood;
+      if (p.west) fillRect(p.minX, p.maxX, p.fill[0], p.fill[1]);
+      else fillRect(p.fill[0], p.fill[1], p.minZ, p.maxZ);
+      wctx.fillStyle = '#ece5d7';
+      for (const [a, b] of p.fins) {
+        if (p.west) fillRect(p.minX, p.maxX, a, b);
+        else fillRect(a, b, p.minZ, p.maxZ);
+      }
+      fillRect(p.panelX[0], p.panelX[1], p.panelZ[0], p.panelZ[1]);
+    }
+
+    for (const w of WALLS) {
+      const thick = Math.max(1.3 / scale, w.t / PX_PER_M);
+      wctx.strokeStyle = '#ece5d7';
+      wctx.lineWidth = thick;
+      for (const [a, b] of wallSpans(w)) {
+        if (w.o === 'v') line(mx(w.at), mz(a), mx(w.at), mz(b));
+        else line(mx(a), mz(w.at), mx(b), mz(w.at));
+      }
+      wctx.strokeStyle = 'rgba(158, 196, 201, 0.9)';
+      wctx.lineWidth = Math.max(1 / scale, thick * 0.55);
+      for (const o of w.openings || []) {
+        if (o.kind === 'door') continue;
+        if (w.o === 'v') line(mx(w.at), mz(o.from), mx(w.at), mz(o.to));
+        else line(mx(o.from), mz(w.at), mx(o.to), mz(w.at));
+      }
+    }
+
+    for (const s of SHAFTS) {
+      wctx.fillStyle = '#ece5d7';
+      fillRect(mx(s.x1), mx(s.x2), mz(s.z1), mz(s.z2));
+    }
+
+    // 阳台栏板（南窗 1382–2005 + 两侧实墙边、东侧）
+    wctx.fillStyle = '#ece5d7';
+    wctx.beginPath();
+    wctx.rect(mx(1318), mz(2470) - 0.12, mx(1382) - mx(1318), 0.12);
+    wctx.rect(mx(2005), mz(2470) - 0.12, mx(2016) - mx(2005), 0.12);
+    wctx.fill();
+    wctx.strokeStyle = 'rgba(158, 196, 201, 0.85)';
+    wctx.lineWidth = Math.max(1 / scale, 0.08);
+    wctx.beginPath();
+    wctx.moveTo(mx(1382), mz(2470) - 0.03);
+    wctx.lineTo(mx(2005), mz(2470) - 0.03);
+    wctx.moveTo(mx(2034) - 0.03, mz(2157));
+    wctx.lineTo(mx(2034) - 0.03, mz(2470));
+    wctx.stroke();
+  }
 
   function draw() {
     const st = getState();
@@ -354,82 +457,8 @@ export function createRadar(canvas, getState) {
     ctx.scale(scale, scale);
     ctx.translate(-st.x, -st.z);
 
-    for (const f of FLOORS) {
-      ctx.beginPath();
-      ctx.rect(mx(f.x1), mz(f.z1), mx(f.x2) - mx(f.x1), mz(f.z2) - mz(f.z1));
-      ctx.fillStyle = FLOOR_COLORS[f.mat] || FLOOR_COLORS.wood;
-      ctx.fill();
-    }
-    for (const p of BAY_PARTS) {
-      ctx.beginPath();
-      if (p.west) ctx.rect(p.minX, p.fill[0], p.maxX - p.minX, p.fill[1] - p.fill[0]);
-      else ctx.rect(p.fill[0], p.minZ, p.fill[1] - p.fill[0], p.maxZ - p.minZ);
-      ctx.fillStyle = FLOOR_COLORS.wood;
-      ctx.fill();
-      ctx.fillStyle = '#ece5d7';
-      for (const [a, b] of p.fins) {
-        ctx.beginPath();
-        if (p.west) ctx.rect(p.minX, a, p.maxX - p.minX, b - a);
-        else ctx.rect(a, p.minZ, b - a, p.maxZ - p.minZ);
-        ctx.fill();
-      }
-      ctx.beginPath();
-      ctx.rect(p.panelX[0], p.panelZ[0], p.panelX[1] - p.panelX[0], p.panelZ[1] - p.panelZ[0]);
-      ctx.fill();
-    }
-
-    for (const w of WALLS) {
-      const thick = Math.max(1.3 / scale, w.t / PX_PER_M);
-      ctx.strokeStyle = '#ece5d7';
-      ctx.lineWidth = thick;
-      for (const [a, b] of wallSpans(w)) {
-        ctx.beginPath();
-        if (w.o === 'v') {
-          ctx.moveTo(mx(w.at), mz(a));
-          ctx.lineTo(mx(w.at), mz(b));
-        } else {
-          ctx.moveTo(mx(a), mz(w.at));
-          ctx.lineTo(mx(b), mz(w.at));
-        }
-        ctx.stroke();
-      }
-      ctx.strokeStyle = 'rgba(158, 196, 201, 0.9)';
-      ctx.lineWidth = Math.max(1 / scale, thick * 0.55);
-      for (const o of w.openings || []) {
-        if (o.kind === 'door') continue;
-        ctx.beginPath();
-        if (w.o === 'v') {
-          ctx.moveTo(mx(w.at), mz(o.from));
-          ctx.lineTo(mx(w.at), mz(o.to));
-        } else {
-          ctx.moveTo(mx(o.from), mz(w.at));
-          ctx.lineTo(mx(o.to), mz(w.at));
-        }
-        ctx.stroke();
-      }
-    }
-
-    for (const s of SHAFTS) {
-      ctx.beginPath();
-      ctx.rect(mx(s.x1), mz(s.z1), mx(s.x2) - mx(s.x1), mz(s.z2) - mz(s.z1));
-      ctx.fillStyle = '#ece5d7';
-      ctx.fill();
-    }
-
-    // 阳台栏板（南窗 1382–2005 + 两侧实墙边、东侧）
-    ctx.fillStyle = '#ece5d7';
-    ctx.beginPath();
-    ctx.rect(mx(1318), mz(2470) - 0.12, mx(1382) - mx(1318), 0.12);
-    ctx.rect(mx(2005), mz(2470) - 0.12, mx(2016) - mx(2005), 0.12);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(158, 196, 201, 0.85)';
-    ctx.lineWidth = Math.max(1 / scale, 0.08);
-    ctx.beginPath();
-    ctx.moveTo(mx(1382), mz(2470) - 0.03);
-    ctx.lineTo(mx(2005), mz(2470) - 0.03);
-    ctx.moveTo(mx(2034) - 0.03, mz(2157));
-    ctx.lineTo(mx(2034) - 0.03, mz(2470));
-    ctx.stroke();
+    // 预渲染的户型位图按世界坐标贴进旋转后的坐标系
+    ctx.drawImage(world, minX, minZ, spanX, spanZ);
 
     for (const p of st.placements) {
       const item = catalogItem(p.t);

@@ -28,9 +28,14 @@ const daylightAuto = document.getElementById('daylight-auto');
 const qualitySelect = document.getElementById('quality-select');
 const shotBtn = document.getElementById('btn-shot');
 const photoBtn = document.getElementById('btn-photo');
+const lightsAllOn = document.getElementById('lights-all-on');
+const lightsAllOff = document.getElementById('lights-all-off');
+const lightRoomToggles = [...document.querySelectorAll('.light-room')];
+const tabButtons = [...document.querySelectorAll('.settings-tab')];
+const tabPanes = [...document.querySelectorAll('.settings-pane')];
 
 export function initSettings({
-  glossyMaterials, dayNight, quality, vent, onScreenshot, onPhotoMode,
+  glossyMaterials, dayNight, quality, vent, lightRecords = [], onScreenshot, onPhotoMode,
 }) {
   function applyEnvLight(on) {
     // 关掉环境光只影响天空补光与反射，窗外天空保持不变
@@ -93,10 +98,45 @@ export function initSettings({
   daylightRange.addEventListener('input', () => dayNight.setHour(parseFloat(daylightRange.value)));
   daylightAuto.addEventListener('change', () => dayNight.setAuto(daylightAuto.checked));
 
+  // 吸顶灯控制：记录来自 build.js 的灯罩交互对象（含 room / on / setOn）
+  function syncLightToggles() {
+    for (const input of lightRoomToggles) {
+      input.checked = lightRecords.some((rec) => rec.room === input.dataset.room && rec.on);
+    }
+  }
+  function setLights(list, on) {
+    for (const rec of list) rec.setOn(on);
+    syncLightToggles();
+  }
+  lightsAllOn.addEventListener('click', () => setLights(lightRecords, true));
+  lightsAllOff.addEventListener('click', () => setLights(lightRecords, false));
+  for (const input of lightRoomToggles) {
+    input.addEventListener('change', () => {
+      setLights(lightRecords.filter((rec) => rec.room === input.dataset.room), input.checked);
+    });
+  }
+  syncLightToggles();
+
   settingsBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     settingsPanel.classList.toggle('hidden');
+    // 灯罩也能单独开关，打开面板时以实际灯状态为准刷新开关
+    if (!settingsPanel.classList.contains('hidden')) syncLightToggles();
   });
+
+  // 分类页：常规 / 灯光 / 显示，避免所有设置一次性铺满面板
+  function selectTab(name) {
+    for (const btn of tabButtons) {
+      const active = btn.dataset.tab === name;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    for (const pane of tabPanes) {
+      pane.classList.toggle('hidden', pane.dataset.pane !== name);
+    }
+  }
+  for (const btn of tabButtons) btn.addEventListener('click', () => selectTab(btn.dataset.tab));
+  selectTab(tabButtons[0]?.dataset.tab);
 
   envToggle.checked = localStorage.getItem(ENV_KEY) !== 'off';
   envToggle.addEventListener('change', () => {

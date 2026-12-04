@@ -18,6 +18,9 @@ const BASE_AMBIENT = 0.33;
 const BASE_ENV = 0.44;
 const BASE_WINDOW = 1.9;
 const BASE_LAMP_GLOW = 2.2;
+// 太阳位移超过该距离（米）才重算阴影贴图：日夜循环每帧推进时，
+// 逐帧重绘整张阴影贴图等于每帧多渲染一遍全场景
+const SHADOW_SUN_STEP = 0.2;
 
 const C = {
   sunHigh: new THREE.Color(0xfff0d6),
@@ -105,6 +108,7 @@ export function createDayNight({
   let lastEmitHour = -1;
   // 流畅档会关掉窗洞点光源，用整体提高半球光/环境光来补基础亮度
   let fillBoost = 1;
+  let lastShadowSun = null;
 
   try {
     const data = JSON.parse(localStorage.getItem(DAYLIGHT_KEY) || 'null');
@@ -138,10 +142,18 @@ export function createDayNight({
       l.intensity = l.userData.off ? 0 : l.userData.basePower * s.lampBoost;
     }
     lampMat.emissiveIntensity = s.lampGlow;
-    // 吊顶自发光在白天补足漫反射，夜里压低，避免开灯后顶面像白天一样亮
-    ceilMat.emissiveIntensity = 0.2 * (0.55 + 0.45 * s.daylight);
-    // 太阳位置变了，缓存下来的阴影贴图失效
-    invalidateShadows?.();
+    // 吊顶自发光只用来近似「灯罩朝上的反弹光」：白天由日光/环境光负责，
+    // 夜里按实际亮着的筒灯比例给量，全部关灯后归零，否则熄灯后吊顶仍在发光
+    const onCount = ceilingLights.reduce((n, l) => n + (l.userData.off ? 0 : 1), 0);
+    const lampRatio = ceilingLights.length ? onCount / ceilingLights.length : 0;
+    ceilMat.emissiveIntensity =
+      0.2 * (0.55 + 0.45 * s.daylight) * (s.daylight + (1 - s.daylight) * lampRatio);
+    // 太阳位置变了，缓存下来的阴影贴图失效；位移不够小时先复用旧贴图
+    if (!lastShadowSun
+      || lastShadowSun.distanceToSquared(sun.position) > SHADOW_SUN_STEP * SHADOW_SUN_STEP) {
+      lastShadowSun = sun.position.clone();
+      invalidateShadows?.();
+    }
   }
 
   function emit(force = false) {

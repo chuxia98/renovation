@@ -46,6 +46,7 @@ const KIND_LABEL = {
   'window-glass': 'pick.kind.glass',
   glass: 'pick.kind.glass',
   'door-frame': 'pick.kind.doorframe',
+  baseboard: 'pick.kind.baseboard',
   group: 'pick.kind.object',
   object: 'pick.kind.object',
 };
@@ -311,7 +312,7 @@ function reportText() {
       parts.push(`pos=(${fmt(info.pos[0])}, ${fmt(info.pos[1])})`);
       parts.push(`rot=${info.rot}°`);
     }
-    if (info.kind === 'wall') parts.push(`rooms=${info.rooms.join('|') || '?'}`);
+    if (info.kind === 'wall' && info.rooms?.length) parts.push(`rooms=${info.rooms.join('|')}`);
     if (info.kind === 'door' || info.kind === 'slider') parts.push(`open=${info.open}`);
     if (info.kind === 'group') parts.push(`name=${info.name}`);
     if (info.room) parts.push(`room=${info.room}`);

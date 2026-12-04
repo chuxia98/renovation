@@ -15,7 +15,7 @@
     <div id="size-tag" class="hidden"></div>
 
     <div id="hud">
-      <div class="brand"><span class="brand-name" data-i18n="hud.brand">Unit 02 · Building 2</span><span class="brand-sub" data-i18n="hud.subtitle">3D Interior Walkthrough</span></div>
+      <div class="brand"><span class="brand-sub" data-i18n="hud.subtitle">3D Interior Walkthrough</span></div>
       <div id="stats" data-i18n="hud.loading">Loading…</div>
       <div id="fps"></div>
     </div>
@@ -29,70 +29,124 @@
       </button>
       <div id="settings-panel" class="hidden">
         <div class="settings-head" data-i18n="settings.title">Settings</div>
-        <div class="settings-row">
-          <label for="lang-select" data-i18n="settings.language">Language</label>
-          <select id="lang-select">
-            <option value="en">English</option>
-            <option value="zh">中文</option>
-          </select>
+        <div class="settings-tabs" role="tablist">
+          <button class="settings-tab active" type="button" role="tab" aria-selected="true" data-tab="general" data-i18n="settings.tab.general">General</button>
+          <button class="settings-tab" type="button" role="tab" aria-selected="false" data-tab="lights" data-i18n="settings.tab.lights">Lights</button>
+          <button class="settings-tab" type="button" role="tab" aria-selected="false" data-tab="display" data-i18n="settings.tab.display">Display</button>
         </div>
-        <div class="settings-row">
-          <label for="env-toggle" data-i18n="settings.env">Environment light</label>
-          <span id="env-status" class="settings-loading" role="status" aria-live="polite" aria-hidden="true"
-            data-i18n-aria="settings.loading">
-            <span class="settings-spinner"></span>
-          </span>
-          <input id="env-toggle" class="switch" type="checkbox" />
-        </div>
-        <div class="settings-row">
-          <label for="hdri-toggle" data-i18n="settings.hdri">HDR environment</label>
-          <span id="hdri-status" class="settings-loading" role="status" aria-live="polite" aria-hidden="true"
-            data-i18n-aria="settings.loading">
-            <span class="settings-spinner"></span>
-          </span>
-          <input id="hdri-toggle" class="switch" type="checkbox" />
-        </div>
-        <div class="settings-row">
-          <label for="vent-toggle" data-i18n="settings.vent">East vent louver</label>
-          <input id="vent-toggle" class="switch" type="checkbox" />
-        </div>
-        <div id="tv-settings">
+        <div class="settings-pane" data-pane="general" role="tabpanel">
           <div class="settings-row">
-            <label for="tv-toggle" data-i18n="settings.tv">TV live stream</label>
-            <input id="tv-toggle" class="switch" type="checkbox" />
+            <label for="lang-select" data-i18n="settings.language">Language</label>
+            <select id="lang-select">
+              <option value="en">English</option>
+              <option value="zh">中文</option>
+            </select>
           </div>
           <div class="settings-row">
-            <label for="tv-sound-toggle" data-i18n="settings.tvSound">TV sound</label>
-            <input id="tv-sound-toggle" class="switch" type="checkbox" />
+            <label for="env-toggle" data-i18n="settings.env">Environment light</label>
+            <span id="env-status" class="settings-loading" role="status" aria-live="polite" aria-hidden="true"
+              data-i18n-aria="settings.loading">
+              <span class="settings-spinner"></span>
+            </span>
+            <input id="env-toggle" class="switch" type="checkbox" />
           </div>
-          <input id="tv-url" class="settings-url" type="url" spellcheck="false"
-            data-i18n-placeholder="settings.tvUrl" />
-          <div class="settings-hint" data-i18n="settings.tvHint">Video sources must allow cross-origin (CORS).</div>
+          <div class="settings-row">
+            <label for="hdri-toggle" data-i18n="settings.hdri">HDR environment</label>
+            <span id="hdri-status" class="settings-loading" role="status" aria-live="polite" aria-hidden="true"
+              data-i18n-aria="settings.loading">
+              <span class="settings-spinner"></span>
+            </span>
+            <input id="hdri-toggle" class="switch" type="checkbox" />
+          </div>
+          <div class="settings-row">
+            <label for="vent-toggle" data-i18n="settings.vent">East vent louver</label>
+            <input id="vent-toggle" class="switch" type="checkbox" />
+          </div>
+          <div id="tv-settings">
+            <div class="settings-row">
+              <label for="tv-toggle" data-i18n="settings.tv">TV live stream</label>
+              <input id="tv-toggle" class="switch" type="checkbox" />
+            </div>
+            <div class="settings-row">
+              <label for="tv-sound-toggle" data-i18n="settings.tvSound">TV sound</label>
+              <input id="tv-sound-toggle" class="switch" type="checkbox" />
+            </div>
+            <input id="tv-url" class="settings-url" type="url" spellcheck="false"
+              data-i18n-placeholder="settings.tvUrl" />
+            <div class="settings-hint" data-i18n="settings.tvHint">Video sources must allow cross-origin (CORS).</div>
+          </div>
         </div>
-        <div class="settings-row">
-          <label for="daylight-range" data-i18n="settings.daylight">Time of day</label>
-          <span id="daylight-time" class="settings-value">15:00</span>
+        <div class="settings-pane hidden" data-pane="lights" role="tabpanel">
+          <div class="settings-row">
+            <label for="daylight-range" data-i18n="settings.daylight">Time of day</label>
+            <span id="daylight-time" class="settings-value">15:00</span>
+          </div>
+          <input id="daylight-range" class="time-range" type="range" min="0" max="24" step="0.05" />
+          <div class="settings-row">
+            <label for="daylight-auto" data-i18n="settings.daylightAuto">Day–night cycle</label>
+            <input id="daylight-auto" class="switch" type="checkbox" />
+          </div>
+          <div class="settings-row settings-section">
+            <span class="settings-subhead" data-i18n="settings.lights">Ceiling lights</span>
+            <div class="settings-actions">
+              <button id="lights-all-on" class="settings-action" type="button" data-i18n="settings.lightsAllOn">All on</button>
+              <button id="lights-all-off" class="settings-action" type="button" data-i18n="settings.lightsAllOff">All off</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <label for="light-master" data-i18n="room.master">Master Bedroom</label>
+            <input id="light-master" class="switch light-room" type="checkbox" data-room="master" />
+          </div>
+          <div class="settings-row">
+            <label for="light-bedUpper" data-i18n="room.bedUpper">Upper-left Bedroom</label>
+            <input id="light-bedUpper" class="switch light-room" type="checkbox" data-room="bedUpper" />
+          </div>
+          <div class="settings-row">
+            <label for="light-bedLower" data-i18n="room.bedLower">Lower-left Bedroom</label>
+            <input id="light-bedLower" class="switch light-room" type="checkbox" data-room="bedLower" />
+          </div>
+          <div class="settings-row">
+            <label for="light-bath" data-i18n="room.bath">Bathroom</label>
+            <input id="light-bath" class="switch light-room" type="checkbox" data-room="bath" />
+          </div>
+          <div class="settings-row">
+            <label for="light-corridor" data-i18n="room.corridor">Hallway</label>
+            <input id="light-corridor" class="switch light-room" type="checkbox" data-room="corridor" />
+          </div>
+          <div class="settings-row">
+            <label for="light-kitchen" data-i18n="room.kitchen">Kitchen</label>
+            <input id="light-kitchen" class="switch light-room" type="checkbox" data-room="kitchen" />
+          </div>
+          <div class="settings-row">
+            <label for="light-living" data-i18n="room.living">Living / Dining</label>
+            <input id="light-living" class="switch light-room" type="checkbox" data-room="living" />
+          </div>
+          <div class="settings-row">
+            <label for="light-entry" data-i18n="room.entry">Entry Hall</label>
+            <input id="light-entry" class="switch light-room" type="checkbox" data-room="entry" />
+          </div>
+          <div class="settings-row">
+            <label for="light-balcony" data-i18n="room.balcony">Balcony</label>
+            <input id="light-balcony" class="switch light-room" type="checkbox" data-room="balcony" />
+          </div>
         </div>
-        <input id="daylight-range" class="time-range" type="range" min="0" max="24" step="0.05" />
-        <div class="settings-row">
-          <label for="daylight-auto" data-i18n="settings.daylightAuto">Day–night cycle</label>
-          <input id="daylight-auto" class="switch" type="checkbox" />
-        </div>
-        <div class="settings-row">
-          <label for="quality-select" data-i18n="settings.quality">Quality</label>
-          <select id="quality-select">
-            <option value="low" data-i18n="settings.quality.low">Smooth</option>
-            <option value="medium" data-i18n="settings.quality.medium">Balanced</option>
-            <option value="high" data-i18n="settings.quality.high">High</option>
-          </select>
-        </div>
-        <div class="settings-row">
-          <label for="btn-shot" data-i18n="settings.screenshot">Screenshot</label>
-          <button id="btn-shot" class="settings-action" type="button" data-i18n="settings.saveShot">Save PNG</button>
-        </div>
-        <div class="settings-row">
-          <label for="btn-photo" data-i18n="settings.photo">Ray-traced photo</label>
-          <button id="btn-photo" class="settings-action" type="button" data-i18n="settings.photoAction">Render</button>
+        <div class="settings-pane hidden" data-pane="display" role="tabpanel">
+          <div class="settings-row">
+            <label for="quality-select" data-i18n="settings.quality">Quality</label>
+            <select id="quality-select">
+              <option value="low" data-i18n="settings.quality.low">Smooth</option>
+              <option value="medium" data-i18n="settings.quality.medium">Balanced</option>
+              <option value="high" data-i18n="settings.quality.high">High</option>
+            </select>
+          </div>
+          <div class="settings-row">
+            <label for="btn-shot" data-i18n="settings.screenshot">Screenshot</label>
+            <button id="btn-shot" class="settings-action" type="button" data-i18n="settings.saveShot">Save PNG</button>
+          </div>
+          <div class="settings-row">
+            <label for="btn-photo" data-i18n="settings.photo">Ray-traced photo</label>
+            <button id="btn-photo" class="settings-action" type="button" data-i18n="settings.photoAction">Render</button>
+          </div>
         </div>
         <div class="settings-credits" data-i18n-html="settings.credits">Apartment and furniture are modelled procedurally with three.js. PBR textures and the HDR environment are CC0 assets.</div>
       </div>

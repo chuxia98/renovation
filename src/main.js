@@ -271,6 +271,7 @@ function saveScreenshot() {
       if (shotRatio !== prevRatio) {
         renderer.setPixelRatio(shotRatio);
         renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setPixelRatio(shotRatio);
         composer.setSize(window.innerWidth, window.innerHeight);
         updateFxaaResolution();
       }
@@ -287,6 +288,7 @@ function saveScreenshot() {
       if (shotRatio !== prevRatio) {
         renderer.setPixelRatio(prevRatio);
         renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setPixelRatio(prevRatio);
         composer.setSize(window.innerWidth, window.innerHeight);
         updateFxaaResolution();
       }
@@ -302,6 +304,7 @@ initSettings({
   dayNight,
   quality,
   vent,
+  lightRecords: interactions.filter((it) => it.kind === 'light'),
   onScreenshot: saveScreenshot,
   onPhotoMode: () => {
     if (isPlanOpen()) closePlan();
@@ -531,14 +534,22 @@ let last = performance.now();
 let statTimer = 0;
 let fpsFrames = 0;
 let fpsStart = performance.now();
+// HUD 文本按固定间隔刷新，内容不变时不写 DOM：
+// 每帧写 textContent 会触发样式重算，手机端是实打实的开销
+let fpsText = '';
+let statsText = '';
 
 function loop(now) {
   requestAnimationFrame(loop);
 
-  // FPS：0.5 秒窗口取平均，避免读数每帧跳动
+  // FPS：1 秒窗口取平均，读数更稳，也把 DOM 写入降到 1Hz
   fpsFrames += 1;
-  if (now - fpsStart >= 500) {
-    fpsEl.textContent = t('hud.fps', { n: Math.round((fpsFrames * 1000) / (now - fpsStart)) });
+  if (now - fpsStart >= 1000) {
+    const text = t('hud.fps', { n: Math.round((fpsFrames * 1000) / (now - fpsStart)) });
+    if (text !== fpsText) {
+      fpsEl.textContent = text;
+      fpsText = text;
+    }
     fpsFrames = 0;
     fpsStart = now;
   }
@@ -567,18 +578,25 @@ function loop(now) {
   updateBuildOverlay();
 
   statTimer += dt;
-  if (statTimer > 0.2) {
+  if (statTimer > 0.5) {
     statTimer = 0;
-    statsEl.textContent = t('hud.stats', {
+    const text = t('hud.stats', {
       x: controls.pos.x.toFixed(1),
       z: controls.pos.z.toFixed(1),
       n: placements.length,
     });
+    if (text !== statsText) {
+      statsEl.textContent = text;
+      statsText = text;
+    }
   }
 
   // 流畅档绕过 composer：少掉 MSAA 离屏 RT、泛光、调色与 FXAA 四趟全屏开销
   if (quality.post) composer.render();
   else renderer.render(scene, camera);
+
+  // 按实测帧率调整渲染分辨率，在档位上限的 50%–100% 之间浮动
+  quality.update(now);
 
   // 首帧完成后关闭加载层，显示入口按钮
   if (!booted) {
